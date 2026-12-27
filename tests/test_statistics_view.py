@@ -313,7 +313,7 @@ class StatisticsTests(unittest.TestCase):
         for dark in (False, True):
             if app.settings.dark_mode.get() != dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()

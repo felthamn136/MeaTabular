@@ -29,6 +29,8 @@ class AssessmentReading:
 
 @dataclass(frozen=True)
 class HomeAssessment:
+    """Keep candidate AssessmentReadings and selected datetimes as a temporary snapshot."""
+
     start: date
     end: date
     candidates: tuple
@@ -36,6 +38,7 @@ class HomeAssessment:
     reviewed_at: datetime
 
     def disposition(self, reading):
+        """Exclude unselected readings and the first assessment day from the average."""
         if reading.timestamp not in self.selected:
             return "Not selected"
         if reading.assessment_day == self.start:
@@ -72,6 +75,7 @@ def validate_period(start, end):
 
 
 def load_assessment_readings(database, start, end):
+    """Load calendar-date readings and automatic sessions assigned to tracking days."""
     validate_period(start, end)
     if not database.is_file():
         raise FileNotFoundError("No readings database was found.")
@@ -109,7 +113,8 @@ def load_assessment_readings(database, start, end):
     return tuple(result)
 
 
-def build_assessment(start, end, candidates, selected):
+def build_assessment(start, end, candidates, selected) -> HomeAssessment:
+    """Validate candidate readings and confirmed timestamps before taking a snapshot."""
     validate_period(start, end)
     candidates = tuple(candidates)
     selected = frozenset(selected)
@@ -197,10 +202,13 @@ def report_assessment_readings(assessment, report):
     return tuple(result)
 
 
-def validate_report_assessment(assessment, report):
+def validate_report_assessment(assessment, report, *, allow_overnight=False):
+    """Reject stale assessments and, unless allowed, overnight dates outside the report."""
     if report.options.start > assessment.start or report.options.end < assessment.end:
         raise ValueError("The report period must include the complete assessment period, including day 1.")
-    if any(not report.options.start <= reading.timestamp.date() <= report.options.end for reading in assessment.candidates):
+    if not allow_overnight and any(
+        not report.options.start <= reading.timestamp.date() <= report.options.end for reading in assessment.candidates
+    ):
         raise ValueError("Extend the report period to include the calendar dates of all overnight assessment readings.")
     if report_assessment_readings(assessment, report) != assessment.candidates:
         raise ValueError("Readings or sessions changed since assessment review. Reload and review the assessment.")

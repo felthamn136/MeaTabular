@@ -2,7 +2,9 @@
 
 import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .personal_details import (
     PersonalDetailsConflictError, load_personal_details, parse_personal_details, save_personal_details,

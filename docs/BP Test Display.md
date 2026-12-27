@@ -38,6 +38,11 @@ above them when needed to fit on screen. Help remains a separate window.
 Operating-system file pickers and message boxes use the system's
 appearance and window positioning.
 
+The status bar at the bottom of the main window remains visible when the
+window is resized and shows the number of saved readings and other updates.
+The main window has a minimum client size of 1024 by 680 pixels. Allow
+additional screen space for window borders, the taskbar and display scaling.
+
 **About** displays the application version, purpose and development credit.
 Application versions use `MAJOR.MINOR.PATCH`, with a `beta` suffix for
 pre-releases; see the [versioning convention](../README.md#versioning).
@@ -64,7 +69,8 @@ with deleted readings must have them restored before the session itself can be
 deleted. Previously exported reports do not change.
 
 The **Dashboard** defaults to the last seven calendar days, daily averages,
-Normal Vision, and reference lines shown when agreed values are saved. The
+and reference lines shown when agreed values are saved. Chart accessibility
+defaults to Normal Vision until changed in Settings. The
 combined chart pairs systolic and diastolic markers on the left-hand mmHg axis;
 the dashed pulse line uses the right-hand bpm axis. Two differently coloured
 and dashed lines mark the agreed systolic and diastolic values. They are visual
@@ -101,8 +107,16 @@ nearest whole number, with halves rounded away from zero; plotted Bpm averages
 retain their fractional values. In individual-reading mode the pulse line may
 bridge gaps without readings.
 
-Use **Accessibility** to choose Normal Vision, Protanopia, Deuteranopia or
-Tritanopia chart colours. The colour-blind options also distinguish diastolic
+When a pulse marker would overlap a blood pressure marker, it is shifted
+sideways with a dotted connector showing its true position. If the nearby
+chart is too crowded, an outline ring is used instead. Hover details and
+recorded readings remain unchanged. The same presentation is used in the
+combined charts in both PDF reports.
+
+Use **Chart accessibility** in Settings to choose Normal Vision, Protanopia,
+Deuteranopia or Tritanopia chart colours. The choice is saved in
+`chart_accessibility.json` beside the readings database and restored when the
+app reopens. The colour-blind options also distinguish diastolic
 readings with square markers. Each uses three colours from
 [LabCanvas's three-group palette guidance](https://www.labcanvas.com/tools/palettes/for/3-groups):
 Protanopia uses its Okabe-Ito recommendation for thin lines on white,
@@ -221,7 +235,7 @@ missed dose or non-compliance, and no adherence estimate or dosage advice is
 provided. Medication information is stored
 locally without application-level encryption; protect the database and backups.
 
-The Dashboard's **Generate GP Report** opens a patient-controlled preview.
+The Dashboard's **Generate Full GP Report** opens a patient-controlled preview.
 Select the inclusive period and optional Statistics snapshot, medication register,
 patient-reported events (including event notes), observations, and measurement notes. The register reflects
 currently saved medications, including archived entries; event and measurement
@@ -232,15 +246,16 @@ entire preview before saving. Changing report options invalidates the preview;
 later database changes do not change it. The PDF is descriptive and is not a
 clinical assessment. Missing events do not imply non-compliance.
 
-For guided timing, select **Prompted BP Protocol** on
+For guided timing, select **Prompted PB Assistant** on
 Dashboard and press Start. The stopwatch prompts for the first reading at five
 minutes, continues through the one-minute reading period and three more minutes,
-then prompts for the second reading and stops, normally at 09:00. Reset starts the process over. The app
+then prompts for the second reading, normally at 09:00. After taking the second
+reading, select **Finish session** to stop the stopwatch and confirm the session
+has ended. Reset starts the process over. The app
 cannot detect actual readings: ensure they are at least one minute apart. The
 popup summarises NICE guidance; this specific timer sequence is a prompting aid,
 not a NICE requirement. Select **Show NICE home monitoring guidance (NG136)**
-to read the full guidance, and scroll the protocol window if needed. The timer
-does not save or detect readings; its action buttons remain below the scroll area.
+to read the full guidance in a separate themed window. The timer does not save or detect readings.
 **Breathing guidance** is optional and independent of pink noise. During the
 first five minutes it displays settling and natural-breathing instructions,
 then a visual five-second in/out count, followed by normal breathing. Stop if
@@ -255,8 +270,8 @@ when enabled and otherwise a chime; if speech fails, the chime is used instead.
 An audio error is displayed without stopping the timer or visual guidance. The
 reading prompt timings are unchanged.
 Tick **Pink noise** to loop a local WAV file during the initial rest and final
-three-minute interval. It stops during the one-minute reading period and when
-the timer finishes, resets or closes. The
+three-minute interval. It stops during the one-minute reading period, at the
+second-reading prompt, and when the timer resets or closes. The
 recording is included in the application; if unavailable, choose a local WAV.
 Use the computer's audio controls to adjust the volume. [AudioCheck](https://www.audiocheck.net/)
 states that its tests are for personal and educational use; commercial use
@@ -276,16 +291,19 @@ hours, device accuracy or device flags for this assessment. The result is not a
 diagnosis or a claim of NICE compliance; review it with a clinician.
 
 The assessment is held in memory and does not alter readings or assignments.
-Open the GP report from the assessment screen to optionally include the
-reviewed average, reading list and warnings separately from ordinary statistics.
-The list includes all loaded readings, including those not selected. The report
-period must contain the entire assessment period, including day 1, and the
-calendar dates of all loaded overnight assessment readings. Extend the report
-period by a day if an overnight reading falls after the assessment end date.
-If readings or sessions change before preview, reload and review the assessment.
-Closing the assessment discards its selection; a saved PDF remains a snapshot.
-Save valid agreed blood-pressure values in Settings before generating a
-report. Reports cover at
+Select **Preview assessment report** to generate a separate, branded PDF with
+the reviewed average, daily session summary, chart, review notes and all loaded
+readings, including those not selected. The chart shows selected readings,
+including day 1, using measurement dates for overnight readings. The medication
+register and patient-reported medication events within the assessment period
+appear when available. The chart labels and marks saved agreed systolic and
+diastolic values as dashed reference lines. If no agreed values are saved, enter
+them in Settings and generate a new preview to show the lines. Review the preview
+and use **Save reviewed report** to save
+that exact snapshot. If readings or sessions change before preview, reload and
+review the assessment. Closing the assessment discards its selection and removes
+temporary previews; a saved PDF remains a snapshot. The separate GP report
+requires agreed blood-pressure values in Settings. Reports cover at
 most one year; select 24 Hrs (today), 7 days, 30 days or an
 inclusive custom period. A landscape page shows the Dashboard's combined blood
 pressure and pulse chart using the report period and the Dashboard's display

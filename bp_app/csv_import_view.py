@@ -5,7 +5,9 @@ import re
 import sqlite3
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
+
+from . import themed_messagebox as messagebox
 
 from .csv_import import DATE_FORMATS, parse_import_rows, preview_import, read_import_file, save_import
 from .readings import measurement_warnings

@@ -3,7 +3,9 @@
 import sqlite3
 import tkinter as tk
 from datetime import date
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .dashboard import WrappingFrame
 from .date_picker import format_custom_date

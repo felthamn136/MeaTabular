@@ -12,9 +12,6 @@ from .device_connection import DEFAULT_MODEL, DEVICE_MODELS
 from .readings import FIELDS
 
 
-DEVICE_ADDRESS = "28:FF:B2:3E:AB:AC"
-
-
 def load_readings(path):
     with path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)

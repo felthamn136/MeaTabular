@@ -104,10 +104,8 @@ class HomeAssessmentTests(unittest.TestCase):
         root.withdraw()
         self.addCleanup(root.destroy)
         icons = (create_calendar_icon(root, "#315d8a"), create_calendar_icon(root, "#999999"))
-        opened = []
         dialog = HomeAssessmentDialog(
             root, self.database, parse_custom_date, center_window, icons,
-            lambda assessment, parent: opened.append((assessment, parent)),
         )
         self.addCleanup(lambda: dialog.destroy() if dialog.winfo_exists() else None)
         dialog.start.set("01/01/2026")
@@ -123,8 +121,8 @@ class HomeAssessmentTests(unittest.TestCase):
         dialog.calculate()
         self.assertEqual(dialog.assessment.average, (120, 80))
         self.assertIn("not been verified", dialog.result.get("1.0", "end"))
-        dialog.report()
-        self.assertIs(opened[0][0], dialog.assessment)
+        self.assertTrue(dialog.report_button.instate(["!disabled"]))
+        self.assertTrue(dialog.save_button.instate(["disabled"]))
         dialog.readings_table.selection_set("4")
         dialog.change_selection(False)
         self.assertIsNone(dialog.assessment)

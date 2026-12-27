@@ -3,28 +3,37 @@
 import sqlite3
 import tkinter as tk
 from datetime import date, timedelta
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .date_picker import DatePicker, format_custom_date
 from .home_assessment import (
     assessment_session_label, assessment_warnings, build_assessment, load_assessment_readings,
 )
-from .report_data import earliest_report_date
+from .report_data import ReportOptions, earliest_report_date, load_report_data
+from .report_view import ReportPreviewMixin
 
 
-class HomeAssessmentDialog(tk.Toplevel):
-    def __init__(self, parent, database, parse_date, center_window, calendar_icons, open_report):
+class HomeAssessmentDialog(ReportPreviewMixin, tk.Toplevel):
+    report_save_title = "Save reviewed home monitoring assessment"
+    report_filename = "Home Monitoring Assessment.pdf"
+
+    def __init__(self, parent, database, parse_date, center_window, calendar_icons, palette="Normal Vision"):
         super().__init__(parent)
         self.withdraw()
         self.transient(parent)
         self.title("Home Monitoring Assessment")
         self.database = database
         self.parse_date = parse_date
-        self.open_report = open_report
+        self.palette = palette
         self.candidates = ()
         self.loaded_period = None
         self.selected = set()
         self.assessment = None
+        self.preview_bytes = None
+        self.preview_files = []
+        self.preview_lease = None
         self.start = tk.StringVar(master=self, value=format_custom_date(date.today() - timedelta(days=6)))
         self.end = tk.StringVar(master=self, value=format_custom_date(date.today()))
         self.status = tk.StringVar(master=self, value="Choose the monitoring period and load readings.")
@@ -107,10 +116,15 @@ class HomeAssessmentDialog(tk.Toplevel):
         actions = ttk.Frame(content)
         actions.pack(fill="x")
         self.report_button = ttk.Button(
-            actions, text="Open GP report with this assessment", command=self.report, state="disabled",
+            actions, text="Preview assessment report", command=self.preview, state="disabled",
             style="DashboardPrimary.TButton",
         )
         self.report_button.pack(side="left", padx=(0, 8))
+        self.save_button = ttk.Button(
+            actions, text="Save reviewed report", command=self.save, state="disabled",
+            style="DashboardPrimary.TButton",
+        )
+        self.save_button.pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Close", command=self.close).pack(side="left")
         self.start.trace_add("write", self.period_changed)
         self.end.trace_add("write", self.period_changed)
@@ -127,7 +141,12 @@ class HomeAssessmentDialog(tk.Toplevel):
     def invalidate_assessment(self):
         self.assessment = None
         self.report_button.configure(state="disabled")
+        self.options_changed()
         self.set_result("")
+
+    def options_changed(self, *_args):
+        self.preview_bytes = None
+        self.save_button.configure(state="disabled")
 
     def period_changed(self, *_args):
         self.loaded_period = None
@@ -174,7 +193,7 @@ class HomeAssessmentDialog(tk.Toplevel):
         for index, reading in enumerate(self.candidates):
             if reading.timestamp not in self.selected:
                 disposition = "Not selected"
-            elif reading.timestamp.date() == self.loaded_period[0]:
+            elif reading.assessment_day == self.loaded_period[0]:
                 disposition = "Excluded: day 1"
             else:
                 disposition = "Included"
@@ -240,14 +259,27 @@ class HomeAssessmentDialog(tk.Toplevel):
             + "\n".join(f"- {warning}" for warning in assessment_warnings(assessment))
         )
         self.report_button.configure(state="normal")
-        self.status.set("Review the average, reading selection and all notes before opening a GP report.")
+        self.status.set("Review the average, reading selection and all notes before previewing the report.")
 
-    def report(self):
+    def load_preview_data(self):
         if self.assessment is None:
-            messagebox.showerror("Assessment required", "Calculate and review the assessment first.", parent=self)
-            return
-        self.open_report(self.assessment, self)
+            raise ValueError("Calculate and review the assessment first.")
+        options = ReportOptions(
+            self.assessment.start, self.assessment.end, True, True, False, False,
+            palette=self.palette, assessment=self.assessment, daily_averages=False,
+        )
+        return load_report_data(self.database, options, require_targets=False, assessment_tracking=True)
+
+    def build_preview_pdf(self, data, path, _build_report_pdf):
+        from .assessment_report_pdf import build_assessment_report_pdf
+        build_assessment_report_pdf(data, path)
+
+    def preview_readings(self, data):
+        return tuple(reading for reading in data.readings if reading.timestamp in self.assessment.selected)
 
     def close(self):
+        if not self.cleanup_preview():
+            return False
         self.grab_release()
         self.destroy()
+        return True

@@ -4,7 +4,9 @@ import math
 import sqlite3
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .dashboard import WrappingFrame, round_chart_value
 from .statistics_chart import StatisticsChart, ZONE_COLORS, reading_position

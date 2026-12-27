@@ -4,7 +4,9 @@ import sqlite3
 import tkinter as tk
 from dataclasses import dataclass
 from datetime import date, datetime
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .date_picker import DatePicker, format_custom_date
 from .manual_entry import parse_manual_measurement, save_manual_measurements

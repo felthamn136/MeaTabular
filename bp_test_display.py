@@ -7,11 +7,10 @@ import sys
 import uuid
 from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox
+from bp_app import themed_messagebox as messagebox
 
 from bp_app.branding import set_application_icon
 from bp_app.display import ReadingDisplay
-from bp_app.omblepy_adapter import DEVICE_ADDRESS as DEVICE_ADDRESS
 from bp_app.omblepy_adapter import download_readings as download_readings
 from bp_app.omblepy_adapter import load_readings as load_readings
 from bp_app.paths import prepare_database_path, user_data_locations

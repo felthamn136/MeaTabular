@@ -2,7 +2,9 @@
 
 import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .gp_details import GPDetailsConflictError, load_gp_details, parse_gp_details, save_gp_details
 

@@ -16,6 +16,7 @@ from reportlab.platypus import Image, Paragraph, Table
 from reportlab.lib import colors
 
 from bp_app.automatic_sessions import AutomaticSessionSettings, load_settings, save_settings
+from bp_app.assessment_report_pdf import build_assessment_report_pdf
 from bp_app.dashboard import DASHBOARD_NORMAL_PALETTE
 from bp_app.deleted_readings import delete_reading, list_deleted_readings, reading_to_delete, restore_reading
 from bp_app.display import ReadingDisplay, center_window, create_calendar_icon, parse_custom_date
@@ -299,30 +300,135 @@ class ReportTests(unittest.TestCase):
         with patch("bp_app.home_assessment_view.messagebox.askyesno", return_value=True):
             assessment_dialog.confirm_all()
         assessment_dialog.calculate()
-        assessment_dialog.report()
-        report_dialog = app.report_dialog
-        self.assertIs(report_dialog.selected_options().assessment, assessment_dialog.assessment)
-        self.assertFalse(report_dialog.selected_options().daily_averages)
-        self.assertFalse(report_dialog.selected_options().show_ranges)
-        report_dialog.include_statistics.set(True)
+        self.assertEqual(assessment_dialog.report_button.cget("text"), "Preview assessment report")
+        self.assertTrue(assessment_dialog.save_button.instate(["disabled"]))
         with patch("bp_app.report_view.os.startfile"):
-            report_dialog.preview()
-        self.assertIsNotNone(report_dialog.preview_bytes)
+            assessment_dialog.report_button.invoke()
+        self.assertTrue(assessment_dialog.preview_bytes.startswith(b"%PDF-"))
+        self.assertTrue(assessment_dialog.save_button.instate(["!disabled"]))
+        expected = assessment_dialog.preview_bytes
+        destination = Path(self.folder.name) / "assessment.pdf"
+        with (
+            patch("bp_app.report_view.messagebox.askyesno", return_value=True),
+            patch("bp_app.report_view.filedialog.asksaveasfilename", return_value=str(destination)) as choose,
+            patch("bp_app.report_view.messagebox.showinfo"),
+        ):
+            assessment_dialog.save_button.invoke()
+        self.assertEqual(destination.read_bytes(), expected)
+        self.assertEqual(choose.call_args.kwargs["initialfile"], "Home Monitoring Assessment.pdf")
 
         session = create_session(self.database, "2026-01-02", "morning")
         assign_readings(self.database, session, ("2026-01-02 23:59:59",))
         with patch("bp_app.report_view.messagebox.showerror") as error:
-            report_dialog.preview()
+            assessment_dialog.report_button.invoke()
         error.assert_called_once()
         self.assertIn("changed since assessment review", error.call_args.args[1])
-        self.assertIsNone(report_dialog.preview_bytes)
-        report_dialog.include_assessment.set(False)
-        with patch("bp_app.report_view.os.startfile"):
-            report_dialog.preview()
-        self.assertIsNotNone(report_dialog.preview_bytes)
-        self.assertTrue(report_dialog.close())
-        self.assertIs(root.grab_current(), assessment_dialog)
-        assessment_dialog.close()
+        self.assertIsNone(assessment_dialog.preview_bytes)
+        self.assertTrue(assessment_dialog.save_button.instate(["disabled"]))
+        previews = tuple(assessment_dialog.preview_files)
+        self.assertTrue(assessment_dialog.close())
+        self.assertTrue(all(not preview.exists() for preview in previews))
+
+    def test_separate_assessment_report_contains_reviewed_data_and_optional_medication(self):
+        self.populate()
+        archive_readings(self.database, [("2026-01-02 12:00:00", 125, 75, 65, 0, 0)])
+        readings = load_assessment_readings(self.database, OPTIONS.start, OPTIONS.end)
+        assessment = build_assessment(OPTIONS.start, OPTIONS.end, readings, [r.timestamp for r in readings[:2]])
+        options = replace(OPTIONS, assessment=assessment)
+        data = load_report_data(self.database, options, require_targets=False, assessment_tracking=True)
+        with patch("bp_app.assessment_report_pdf.BaseDocTemplate.build") as build:
+            build_assessment_report_pdf(data, Path(self.folder.name) / "unused.pdf")
+        story = build.call_args.args[0]
+        headings = [item.getPlainText() for item in story if isinstance(item, Paragraph)]
+        self.assertIn("Medication register", headings)
+        self.assertIn("Patient-reported medication events", headings)
+        chart = next(item for item in story if isinstance(item, ReadingChart))
+        self.assertEqual({reading.timestamp for reading in chart.data.readings}, assessment.selected)
+        self.assertIn("Dashed reference lines: systolic 140 mmHg; diastolic 90 mmHg.", " ".join(headings))
+        chart.canv = MagicMock()
+        with patch("bp_app.report_chart.PDFChartCanvas.create_line", autospec=True) as line:
+            chart.draw()
+        references = [call.kwargs for call in line.call_args_list if "target-line" in call.kwargs.get("tags", ())]
+        self.assertEqual(len(references), 2)
+        table = next(
+            item for item in story if isinstance(item, Table)
+            and len(item._cellvalues[0]) == 5 and item._cellvalues[0][0].getPlainText() == "Monitoring day"
+        )
+        self.assertEqual([row[-1].getPlainText() for row in table._cellvalues[1:]],
+                         ["Excluded: day 1", "Included", "Not selected"])
+        output = Path(self.folder.name) / "separate-assessment.pdf"
+        build_assessment_report_pdf(data, output)
+        self.assertTrue(output.read_bytes().startswith(b"%PDF-"))
+        with patch("bp_app.assessment_report_pdf.BaseDocTemplate.build") as build:
+            build_assessment_report_pdf(replace(data, targets=None, medications=(), events=()), output)
+        headings = [item.getPlainText() for item in build.call_args.args[0] if isinstance(item, Paragraph)]
+        self.assertNotIn("Medication register", headings)
+        self.assertNotIn("Patient-reported medication events", headings)
+        self.assertIn(
+            "Reference lines are unavailable. Save your agreed values in Settings, then generate a new preview.",
+            headings,
+        )
+        chart = next(item for item in build.call_args.args[0] if isinstance(item, ReadingChart))
+        self.assertFalse(chart.data.options.show_ranges)
+        chart.canv = MagicMock()
+        with patch("bp_app.report_chart.PDFChartCanvas.create_line", autospec=True) as line:
+            chart.draw()
+        self.assertFalse(any("target-line" in call.kwargs.get("tags", ()) for call in line.call_args_list))
+
+    def test_both_report_charts_render_offset_pulse_connectors(self):
+        self.populate()
+        archive_readings(self.database, [
+            ("2026-02-01 09:00:00", 120, 80, 60, 0, 0),
+            ("2026-02-02 09:00:00", 140, 90, 40, 0, 0),
+        ])
+        options = replace(OPTIONS, start=date(2026, 2, 1), end=date(2026, 2, 2))
+        readings = load_assessment_readings(self.database, options.start, options.end)
+        assessment = build_assessment(options.start, options.end, readings, [r.timestamp for r in readings])
+        report_data = load_report_data(self.database, options)
+        assessment_data = load_report_data(
+            self.database, replace(options, assessment=assessment),
+            require_targets=False, assessment_tracking=True,
+        )
+        original_line = PDFChartCanvas.create_line
+
+        for builder, data in (
+            (build_report_pdf, report_data),
+            (build_assessment_report_pdf, assessment_data),
+        ):
+            with self.subTest(builder=builder.__name__):
+                connectors = []
+
+                def capture_line(canvas, *coordinates, **kwargs):
+                    if kwargs.get("tags") == "pulse-offset-connector":
+                        connectors.append(kwargs)
+                    return original_line(canvas, *coordinates, **kwargs)
+
+                output = Path(self.folder.name) / f"{builder.__name__}.pdf"
+                with patch.object(PDFChartCanvas, "create_line", capture_line):
+                    builder(data, output)
+                self.assertTrue(output.read_bytes().startswith(b"%PDF-"))
+                self.assertTrue(connectors)
+                self.assertTrue(all(connector.get("dash") for connector in connectors))
+                if builder is build_assessment_report_pdf:
+                    self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", output.read_bytes())), 3)
+
+    def test_assessment_report_includes_overnight_readings_without_extending_event_period(self):
+        self.populate()
+        save_settings(self.database, load_settings(self.database), AutomaticSessionSettings(True, "18:00", "10:00"))
+        archive_readings(self.database, [
+            ("2026-01-02 18:30:00", 120, 80, 70, 0, 0),
+            ("2026-01-03 08:00:00", 121, 81, 70, 0, 0),
+        ])
+        readings = load_assessment_readings(self.database, OPTIONS.start, OPTIONS.end)
+        assessment = build_assessment(OPTIONS.start, OPTIONS.end, readings, [r.timestamp for r in readings])
+        options = replace(OPTIONS, assessment=assessment)
+        data = load_report_data(self.database, options, require_targets=False, assessment_tracking=True)
+        self.assertIn(datetime(2026, 1, 3, 8), {r.timestamp for r in data.readings})
+        self.assertEqual([event.event.event_date for event in data.events], ["2026-01-02"])
+        with patch("bp_app.assessment_report_pdf.BaseDocTemplate.build") as build:
+            build_assessment_report_pdf(data, Path(self.folder.name) / "unused.pdf")
+        chart = next(item for item in build.call_args.args[0] if isinstance(item, ReadingChart))
+        self.assertEqual(chart.data.options.end, date(2026, 1, 3))
 
     def test_patient_and_gp_details_are_read_from_one_snapshot(self):
         self.populate()

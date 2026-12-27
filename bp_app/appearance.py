@@ -29,14 +29,33 @@ def load_dark_mode(path):
 
 
 def save_dark_mode(path, enabled):
+    _save_preference(path, {"dark_mode": enabled}, ".appearance-")
+
+
+def load_chart_accessibility(path, choices):
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = json.load(file)
+    except FileNotFoundError:
+        return "Normal Vision"
+    if not isinstance(data, dict) or not isinstance(data.get("palette"), str) or data["palette"] not in choices:
+        raise ValueError("The chart accessibility preference is invalid.")
+    return data["palette"]
+
+
+def save_chart_accessibility(path, palette):
+    _save_preference(path, {"palette": palette}, ".chart-accessibility-")
+
+
+def _save_preference(path, data, prefix):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=path.parent, prefix=".appearance-", suffix=".tmp", delete=False,
+            mode="w", encoding="utf-8", dir=path.parent, prefix=prefix, suffix=".tmp", delete=False,
         ) as file:
             temporary = file.name
-            json.dump({"dark_mode": enabled}, file)
+            json.dump(data, file)
             file.write("\n")
         os.replace(temporary, path)
         temporary = None

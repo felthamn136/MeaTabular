@@ -56,7 +56,10 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.3`, not a released version.
+`0.2.0-beta.4`, not a released version. This beta includes updates to the
+Prompted PB Assistant, charts, report options, accessibility and offline
+guide. The minimum main-window client size is now 1024 by 680 pixels.
+Existing beta data remains compatible and is preserved during upgrades.
 
 The application version is defined in
 [bp_app/assets/app_version.txt](bp_app/assets/app_version.txt). The About tab

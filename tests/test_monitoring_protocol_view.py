@@ -9,6 +9,7 @@ import winsound
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+from bp_app.appearance import center_window
 from bp_app.display import ReadingDisplay
 from bp_app.monitoring_protocol_view import (
     MonitoringProtocolDialog,
@@ -76,17 +77,28 @@ class MonitoringProtocolTests(unittest.TestCase):
             dialog.tick()
             self.assertEqual(dialog.clock_text.get(), "09:00")
             self.assertEqual(dialog.prompt_text.get(), "Take second blood pressure reading")
+            self.assertEqual(dialog.phase, "reading")
+            self.assertEqual(dialog.start_button.cget("text"), "Finish session")
+            clock.return_value = 1585
+            dialog.tick()
+            self.assertEqual(dialog.clock_text.get(), "09:45")
+            clock.return_value = 1590
+            dialog.start_button.invoke()
+            self.assertEqual(dialog.clock_text.get(), "09:50")
             self.assertEqual(dialog.phase, "complete")
+            self.assertEqual(dialog.prompt_text.get(), "Session complete")
+            self.assertIn("session has ended", dialog.phase_text.get())
             self.assertIsNone(dialog.timer_id)
             self.assertEqual(chime.call_count, 2)
 
             dialog.reset()
             self.assertEqual(dialog.clock_text.get(), "00:00")
+            self.assertEqual(dialog.start_button.cget("text"), "Start")
             self.assertTrue(dialog.start_button.instate(["!disabled"]))
             clock.return_value = 2000
             dialog.start_button.invoke()
             dialog.reset()
-            cancel.assert_called_once_with("scheduled")
+            self.assertEqual(cancel.call_args_list, [call("scheduled"), call("scheduled")])
             self.assertEqual(dialog.phase, "ready")
 
     def test_delayed_callback_does_not_skip_first_prompt_or_pause(self):
@@ -166,6 +178,22 @@ class MonitoringProtocolTests(unittest.TestCase):
             self.assertIn("press Start", dialog.breathing_text.get())
             self.assertEqual(dialog.breathing_count.get(), "")
             self.assertEqual(dialog.phase, "ready")
+
+    def test_slow_breathing_text_is_displayed_and_spoken(self):
+        dialog = self.dialog
+        dialog.phase = "rest"
+        dialog.breathing_enabled.set(True)
+        dialog.speech_enabled.set(True)
+        expected = (
+            "If it feels comfortable, place your free hand on your lower belly. Breathe in gently through your nose, "
+            "then breathe out slowly through your nose or mouth. You can follow the on-screen count, taking about "
+            "five seconds for each breath in and five seconds for each breath out. Keep your shoulders relaxed. "
+            "Do not force your breathing, and stop if you feel uncomfortable."
+        )
+        with patch.object(dialog, "speak") as speak:
+            dialog.update_breathing(120)
+        self.assertEqual(dialog.breathing_text.get(), expected)
+        speak.assert_called_once_with(f"Slow, comfortable breathing. {expected}")
 
     def test_spoken_guidance_is_independent_of_pink_noise_and_stops(self):
         dialog = self.dialog
@@ -379,6 +407,17 @@ class MonitoringProtocolTests(unittest.TestCase):
             self.assertEqual(dialog.prompt_text.get(), "Take second blood pressure reading")
             self.assertTrue(dialog.speech_is_reading)
             chime.assert_not_called()
+            clock.return_value = 555
+            dialog.start_button.invoke()
+            self.assertEqual(dialog.phase, "complete")
+            self.assertEqual(dialog.clock_text.get(), "09:15")
+            self.assertEqual(dialog.timer_id, "scheduled")
+            processes[2].poll.return_value = 1
+            clock.return_value = 560
+            dialog.tick()
+            self.assertEqual(dialog.clock_text.get(), "09:15")
+            self.assertIsNone(dialog.timer_id)
+            chime.assert_called_once()
             dialog.reset()
 
     def test_failed_reading_speech_uses_chime(self):
@@ -435,6 +474,42 @@ class MonitoringProtocolTests(unittest.TestCase):
             dialog.close()
             self.root.update()
             self.assertFalse(dialog.winfo_exists())
+
+    def test_timer_continues_while_guidance_is_open(self):
+        self.root.attributes("-alpha", 0)
+        self.root.deiconify()
+        self.dialog.center_window = center_window
+        self.root.update()
+        with patch("bp_app.monitoring_protocol_view.time.monotonic") as clock:
+            clock.return_value = 0
+            self.dialog.start()
+            self.dialog.show_guidance()
+            clock.return_value = 5
+            time.sleep(0.15)
+            self.root.update()
+            self.assertEqual(self.dialog.clock_text.get(), "00:05")
+            self.dialog.guidance_window.destroy()
+
+    def test_audio_error_restores_guidance_modal_grab(self):
+        self.root.attributes("-alpha", 0)
+        self.root.deiconify()
+        self.dialog.center_window = center_window
+        self.root.update()
+        self.dialog.show_guidance()
+        guidance = self.dialog.guidance_window
+        closed = []
+
+        def close_error():
+            for child in self.dialog.winfo_children():
+                if isinstance(child, tk.Toplevel) and child.title() == "Could not stop pink noise":
+                    closed.append(child)
+                    child.destroy()
+
+        self.root.after(50, close_error)
+        self.dialog.show_error("Could not stop pink noise", "Audio error")
+        self.assertEqual(len(closed), 1)
+        self.assertIs(guidance.grab_current(), guidance)
+        guidance.destroy()
 
     def test_pink_noise_follows_timer_phases_and_toggle(self):
         dialog = self.dialog
@@ -503,12 +578,12 @@ class MonitoringProtocolTests(unittest.TestCase):
             self.assertEqual(dialog.noise_file, chosen)
             with (
                 patch("bp_app.monitoring_protocol_view.winsound.PlaySound", side_effect=RuntimeError("audio error")),
-                patch("bp_app.monitoring_protocol_view.messagebox.showerror") as error,
+                patch.object(dialog, "show_error") as error,
                 patch.object(dialog, "after", return_value="scheduled"),
                 patch.object(dialog, "after_cancel"),
             ):
                 dialog.start()
-                error.assert_called_once()
+                error.assert_called_once_with("Could not play pink noise", "audio error")
                 self.assertFalse(dialog.noise_enabled.get())
                 self.assertEqual(dialog.phase, "rest")
                 dialog.reset()
@@ -521,13 +596,16 @@ class MonitoringProtocolTests(unittest.TestCase):
             dialog.noise_button.invoke()
             dialog.noise_file.unlink()
             with (
-                patch("bp_app.monitoring_protocol_view.messagebox.showerror") as error,
+                patch.object(dialog, "show_error") as error,
                 patch("bp_app.monitoring_protocol_view.winsound.PlaySound") as play,
                 patch.object(dialog, "after", return_value="scheduled"),
                 patch.object(dialog, "after_cancel"),
             ):
                 dialog.start()
-                error.assert_called_once()
+                error.assert_called_once_with(
+                    "Could not play pink noise",
+                    "The selected WAV file is no longer available. Tick Pink noise to choose a file.",
+                )
                 play.assert_not_called()
                 self.assertFalse(dialog.noise_enabled.get())
                 self.assertEqual(dialog.phase, "rest")
@@ -554,7 +632,7 @@ class MonitoringProtocolTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as folder,
             patch("bp_app.monitoring_protocol_view.winsound.PlaySound") as play,
-            patch("bp_app.monitoring_protocol_view.messagebox.showerror") as error,
+            patch.object(dialog, "show_error") as error,
         ):
             dialog.noise_file = Path(folder) / "noise.wav"
             dialog.noise_file.write_bytes(b"synthetic")
@@ -564,7 +642,7 @@ class MonitoringProtocolTests(unittest.TestCase):
             self.assertFalse(dialog.close())
             self.assertTrue(dialog.winfo_exists())
             self.assertTrue(dialog.noise_playing)
-            error.assert_called_once()
+            error.assert_called_once_with("Could not stop pink noise", "stop failed")
             play.side_effect = None
             self.assertTrue(dialog.close())
 

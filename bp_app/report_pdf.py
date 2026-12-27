@@ -73,6 +73,35 @@ def display_date(value):
     return value.strftime("%d/%m/%Y")
 
 
+def _report_table_style():
+    return TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), PALE),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#cadbe5")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ])
+
+
+def _report_page_templates():
+    def footer(canvas, doc):
+        page_width = doc.pageTemplate.pagesize[0]
+        canvas.setStrokeColor(colors.HexColor("#cadbe5"))
+        canvas.line(48, 30, page_width - 48, 30)
+        canvas.setFont(FONT, BODY_FONT_SIZE)
+        canvas.setFillColor(GREY)
+        canvas.drawString(48, 19, "Patient-maintained record | Not a clinical assessment")
+        canvas.drawRightString(page_width - 48, 19, f"Page {doc.page}")
+
+    def page_template(name, size):
+        return PageTemplate(
+            id=name, pagesize=size, onPage=footer,
+            frames=[Frame(48, 40, size[0] - 96, size[1] - 76, id=f"{name}-frame")],
+        )
+
+    return [page_template("portrait", A4), page_template("landscape", landscape(A4))]
+
+
 def build_report_pdf(data: ReportData, destination):
     validate_report_options(data.options)
     if data.targets is None:
@@ -101,35 +130,14 @@ def build_report_pdf(data: ReportData, destination):
             for row in rows
         ])
         result = Table(content, colWidths=widths, repeatRows=1, splitInRow=1, hAlign="LEFT")
-        result.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), PALE),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#cadbe5")),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
+        result.setStyle(_report_table_style())
         return result
 
     document = BaseDocTemplate(
         str(destination), pagesize=A4, leftMargin=48, rightMargin=48, topMargin=36, bottomMargin=40,
         title="Patient-controlled blood pressure report", author="MeaTabularBP",
     )
-    def footer(canvas, doc):
-        page_width = doc.pageTemplate.pagesize[0]
-        canvas.setStrokeColor(colors.HexColor("#cadbe5"))
-        canvas.line(48, 30, page_width - 48, 30)
-        canvas.setFont(FONT, BODY_FONT_SIZE)
-        canvas.setFillColor(GREY)
-        canvas.drawString(48, 19, "Patient-maintained record | Not a clinical assessment")
-        canvas.drawRightString(page_width - 48, 19, f"Page {doc.page}")
-
-    def page_template(name, size):
-        return PageTemplate(
-            id=name, pagesize=size, onPage=footer,
-            frames=[Frame(48, 40, size[0] - 96, size[1] - 76, id=f"{name}-frame")],
-        )
-
-    document.addPageTemplates([page_template("portrait", A4), page_template("landscape", landscape(A4))])
+    document.addPageTemplates(_report_page_templates())
     width = A4[0] - 108
     assets = Path(__file__).parent / "assets"
     logo = assets / "report_logo.png"
@@ -217,7 +225,8 @@ def build_report_pdf(data: ReportData, destination):
         text(
             f"Chart display: {data.options.chart_display} | "
             f"{'Daily averages' if daily else 'Individual readings'} | Accessibility: {data.options.palette} | "
-            f"Reference lines {'shown' if data.options.show_ranges else 'hidden'}"
+            f"Reference lines {'shown' if data.options.show_ranges else 'hidden'}. "
+            "Shifted pulse markers use dotted connectors; rings mark crowded overlaps."
         ),
     ]
     if daily:

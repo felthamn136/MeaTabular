@@ -2,7 +2,9 @@
 
 import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .automatic_sessions import AutomaticSessionSettings, load_settings, save_settings
 from .dashboard import WrappingFrame

@@ -18,6 +18,7 @@ from bp_app.dashboard import WrappingFrame
 from bp_app.date_picker import DatePicker
 from bp_app.display import ReadingDisplay
 from bp_app.medication_view import EventDialog, MedicationDialog
+from bp_app import themed_messagebox
 
 
 def contrast(first, second):
@@ -58,6 +59,27 @@ class ApplicationIconTests(unittest.TestCase):
             set_application_icon(self.root)
         warning.assert_called_once()
         self.assertIn("icon unavailable", warning.call_args.args[1])
+
+
+class ThemedMessageTests(unittest.TestCase):
+    def setUp(self):
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(self.root.destroy)
+
+    def test_startup_message_with_hidden_parent_is_visible(self):
+        seen = []
+
+        def dismiss():
+            windows = [child for child in self.root.winfo_children() if isinstance(child, tk.Toplevel)]
+            window = windows[0]
+            seen.append(window.winfo_viewable())
+            window.destroy()
+
+        self.root.after(50, dismiss)
+        result = themed_messagebox.showwarning("Startup", "Check settings.", parent=self.root)
+        self.assertEqual(result, "ok")
+        self.assertEqual(seen, [1])
 
 
 class AppearanceTests(unittest.TestCase):
@@ -102,7 +124,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if dark:
                 self.app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -146,11 +168,11 @@ class AppearanceTests(unittest.TestCase):
         self.assertIsNotNone(ImageChops.difference(image, nearest).getbbox())
         self.assertGreater(image.width, 64)
         self.assertTrue(self.root.tk.call(str(dashboard.brand_image), "transparency", "get", 0, 0))
-        for geometry in ("1280x720", "800x600"):
+        for geometry in ("1280x720", "1024x680"):
             self.root.geometry(geometry)
             self.root.update()
             self.assertTrue(self.app.brand_title.winfo_ismapped())
-            self.assertTrue(dashboard.accessibility.winfo_ismapped())
+            self.assertFalse(hasattr(dashboard, "accessibility"))
             self.assertGreaterEqual(dashboard.chart.winfo_height(), 200)
             self.assertTrue(dashboard.chart.find_withtag("chart-axis"))
         self.app.settings.dark_mode_button.invoke()
@@ -182,7 +204,7 @@ class AppearanceTests(unittest.TestCase):
             dashboard.import_csv_button, dashboard.refresh_button, dashboard.report_button,
             dashboard.assessment_button, dashboard.monitoring_protocol_button,
         )
-        for geometry, min_chart_height in (("1280x720", 420), ("800x600", 230)):
+        for geometry, min_chart_height in (("1280x720", 420), ("1024x680", 230)):
             with self.subTest(geometry=geometry):
                 self.root.geometry(geometry)
                 self.root.update()
@@ -228,7 +250,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     app.range_dropdown.set("All Readings")
@@ -286,7 +308,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -339,7 +361,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -392,7 +414,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -458,14 +480,15 @@ class AppearanceTests(unittest.TestCase):
         advisory = next(widget for widget in settings.gp_details.winfo_children()
                         if widget.winfo_class() == "TLabel" and "Before emailing" in widget.cget("text"))
         controls = (
-            settings.backup_button, *settings.personal_details.entries, settings.personal_details.save_button,
+            settings.dark_mode_button, settings.accessibility, settings.backup_button,
+            *settings.personal_details.entries, settings.personal_details.save_button,
             *settings.gp_details.entries, settings.gp_details.save_button, advisory,
             *settings.entries, settings.save_button,
         )
         for dark in (False, True):
             if settings.dark_mode.get() != dark:
                 settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -473,7 +496,7 @@ class AppearanceTests(unittest.TestCase):
                     self.assertEqual(settings.gp_details.cget("style"), "SettingsCard.TLabelframe")
                     self.assertEqual(ttk.Style(self.root).lookup("SettingsCard.TLabelframe", "background"),
                                      DARK_SURFACE if dark else "#ffffff")
-                    self.assertEqual(settings.compact, geometry == "800x600")
+                    self.assertEqual(settings.compact, geometry == "1024x680")
                     if settings.compact:
                         self.assertLess(settings.right.winfo_rooty(), settings.gp_details.winfo_rooty())
                     canvas = settings.canvas
@@ -512,7 +535,7 @@ class AppearanceTests(unittest.TestCase):
         for dark in (False, True):
             if app.settings.dark_mode.get() != dark:
                 app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "800x600"):
+            for geometry in ("1280x720", "1024x680"):
                 with self.subTest(dark=dark, geometry=geometry):
                     self.root.geometry(geometry)
                     self.root.update()
@@ -585,8 +608,8 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(dialog.canvas.cget("background"), DARK_BACKGROUND)
         self.assertEqual(ttk.Style(self.root).lookup("TLabel", "foreground"), DARK_TEXT)
         dialog.close()
-        self.app.dashboard.accessibility.set("Dyslexia")
-        self.app.dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+        self.app.settings.accessibility.set("Dyslexia")
+        self.app.change_chart_accessibility(None)
         self.assertEqual(self.app.dashboard.chart.cget("background").lower(), "#faf8f5")
         self.app.settings.dark_mode_button.invoke()
         self.root.update()
@@ -659,7 +682,7 @@ class AppearanceTests(unittest.TestCase):
             "CSV import": {"Preview", "Import measurements"},
             "report": {"Preview PDF", "Save reviewed PDF"},
             "assessment": {"Load readings", "Confirm selected", "Confirm all shown", "Calculate assessment",
-                           "Open GP report with this assessment"},
+                           "Preview assessment report", "Save reviewed report"},
             "monitoring": {"Start"},
             "medication": {"Save"},
             "event": {"Save"},
@@ -715,45 +738,174 @@ class AppearanceTests(unittest.TestCase):
             self.assertEqual(dialog.restore_button.cget("style"), self.app.dashboard.sync_button.cget("style"))
             dialog.destroy()
 
-    def test_protocol_layout_reflows_and_guidance_remains_accessible(self):
+    def test_protocol_fixed_layout_and_guidance_remain_accessible(self):
         self.root.attributes("-alpha", 0)
         self.root.deiconify()
+        self.root.geometry("1100x800+180+100")
         self.root.update()
         self.app.open_monitoring_protocol()
         dialog = self.app.monitoring_protocol_dialog
         self.addCleanup(dialog.close)
+        dialog.geometry("+0+0")
         for dark in (False, True):
             if self.app.appearance.dark != dark:
                 self.app.settings.dark_mode_button.invoke()
-            for geometry, compact in (("960x600", False), ("620x550", True)):
-                with self.subTest(dark=dark, geometry=geometry):
-                    dialog.geometry(geometry)
-                    self.root.update()
-                    self.assertEqual(dialog.compact_layout, compact)
-                    buttons = [widget for widget in dialog.start_button.master.winfo_children()
-                               if isinstance(widget, ttk.Button)]
-                    self.assertEqual({button.cget("text") for button in buttons}, {"Start", "Reset", "Close"})
-                    for button in buttons:
-                        self.assertTrue(button.winfo_ismapped())
-                        self.assertLessEqual(
-                            button.winfo_rooty() + button.winfo_height(),
-                            dialog.winfo_rooty() + dialog.winfo_height(),
-                        )
-                    self.assertIn("at least one minute apart", dialog.safety_label.cget("text"))
-                    self.assertIn("not a NICE requirement", dialog.safety_label.cget("text"))
-                    self.assertEqual(dialog.guidance.winfo_manager(), "")
-                    dialog.guidance_button.invoke()
-                    self.root.update()
-                    self.assertEqual(dialog.guidance.winfo_manager(), "pack")
-                    self.assertIn("For confirming a diagnosis", dialog.guidance_text.cget("text"))
-                    dialog.canvas.yview_moveto(1)
-                    self.root.update()
+            with self.subTest(dark=dark):
+                dialog.breathing_enabled.set(True)
+                dialog.toggle_breathing()
+                dialog.phase = "rest"
+                dialog.update_breathing(120)
+                dialog.voice_status.set("No Windows voice labelled female is available.")
+                dialog.speech_status.set("Spoken stage guidance is on; the breathing count is shown on screen.")
+                self.root.update()
+                self.assertEqual(tuple(map(int, dialog.resizable())), (0, 0))
+                widgets = [dialog]
+                for widget in widgets:
+                    widgets.extend(widget.winfo_children())
+                self.assertFalse(any(isinstance(widget, (tk.Canvas, ttk.Scrollbar)) for widget in widgets))
+                for widget in (dialog.start_button, dialog.safety_label, dialog.guidance_button,
+                               dialog.breathing_card):
+                    self.assertTrue(widget.winfo_ismapped())
+                    self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight())
                     self.assertLessEqual(
-                        dialog.guidance.winfo_rooty() + dialog.guidance.winfo_height(),
-                        dialog.canvas.winfo_rooty() + dialog.canvas.winfo_height() + 1,
+                        widget.winfo_rooty() + widget.winfo_height(),
+                        dialog.winfo_rooty() + dialog.winfo_height(),
                     )
-                    dialog.guidance_button.invoke()
-                    self.root.update()
+                self.assertIn("at least one minute apart", dialog.safety_label.cget("text"))
+                self.assertIn("not a NICE requirement", dialog.safety_label.cget("text"))
+                dialog.guidance_button.invoke()
+                guidance = dialog.guidance_window
+                self.root.update()
+                for origin, size in (("winfo_rootx", "winfo_width"), ("winfo_rooty", "winfo_height")):
+                    self.assertLessEqual(abs(
+                        getattr(guidance, origin)() + getattr(guidance, size)() / 2
+                        - getattr(dialog, origin)() - getattr(dialog, size)() / 2
+                    ), 2)
+                self.assertEqual(guidance.cget("background"), DARK_BACKGROUND if dark else "#f3f6fa")
+                guidance_widgets = [guidance]
+                for widget in guidance_widgets:
+                    guidance_widgets.extend(widget.winfo_children())
+                labels = [widget for widget in guidance_widgets if isinstance(widget, ttk.Label)]
+                buttons = [widget for widget in guidance_widgets if isinstance(widget, ttk.Button)]
+                self.assertTrue(any("For confirming a diagnosis" in widget.cget("text") for widget in labels))
+                self.assertTrue(all(str(widget.cget("style")).startswith(("Popup.", "Protocol"))
+                                    for widget in labels))
+                self.assertEqual([button.cget("style") for button in buttons], ["Popup.TButton"])
+                self.assertIs(guidance.grab_current(), guidance)
+                dialog.show_guidance()
+                self.assertIs(dialog.guidance_window, guidance)
+                buttons[0].invoke()
+                self.assertFalse(guidance.winfo_exists())
+                self.assertIsNone(dialog.grab_current())
+                with patch.object(dialog, "wait_window") as wait:
+                    dialog.show_error("Could not play pink noise", "Audio error")
+                error = wait.call_args.args[0]
+                self.root.update()
+                self.assertEqual(error.cget("background"), DARK_BACKGROUND if dark else "#f3f6fa")
+                for origin, size in (("winfo_rootx", "winfo_width"), ("winfo_rooty", "winfo_height")):
+                    self.assertLessEqual(abs(
+                        getattr(error, origin)() + getattr(error, size)() / 2
+                        - getattr(dialog, origin)() - getattr(dialog, size)() / 2
+                    ), 2)
+                error_widgets = [error]
+                for widget in error_widgets:
+                    error_widgets.extend(widget.winfo_children())
+                self.assertTrue(any(isinstance(widget, ttk.Label) and widget.cget("text") == "Audio error"
+                                    and widget.cget("style") == "Popup.TLabel" for widget in error_widgets))
+                error_buttons = [widget for widget in error_widgets if isinstance(widget, ttk.Button)]
+                self.assertEqual([button.cget("style") for button in error_buttons], ["Popup.TButton"])
+                error_buttons[0].invoke()
+                self.assertFalse(error.winfo_exists())
+
+    def test_app_messages_follow_theme_and_assistant_position(self):
+        self.root.attributes("-alpha", 0)
+        self.root.geometry("1100x800+180+100")
+        self.root.deiconify()
+        self.root.update()
+        self.app.open_monitoring_protocol()
+        assistant = self.app.monitoring_protocol_dialog
+        self.addCleanup(assistant.close)
+        assistant.geometry("+10+10")
+        self.root.update()
+        for dark in (False, True):
+            if self.app.appearance.dark != dark:
+                self.app.settings.dark_mode_button.invoke()
+            for kind, selection, expected in (
+                ("showerror", "OK", "ok"),
+                ("askyesno", "No", False),
+                ("askyesno", "Yes", True),
+                ("askyesnocancel", "Cancel", None),
+            ):
+                with self.subTest(dark=dark, kind=kind, selection=selection):
+                    observed = {}
+
+                    def respond():
+                        window = next(
+                            child for child in self.root.winfo_children()
+                            if isinstance(child, tk.Toplevel) and child.title() == "Test message"
+                        )
+                        self.root.update_idletasks()
+                        observed["background"] = window.cget("background")
+                        observed["center"] = (
+                            abs(window.winfo_rootx() + window.winfo_width() / 2
+                                - assistant.winfo_rootx() - assistant.winfo_width() / 2),
+                            abs(window.winfo_rooty() + window.winfo_height() / 2
+                                - assistant.winfo_rooty() - assistant.winfo_height() / 2),
+                        )
+                        widgets = [window]
+                        for widget in widgets:
+                            widgets.extend(widget.winfo_children())
+                        buttons = [widget for widget in widgets if isinstance(widget, ttk.Button)]
+                        labels = [widget for widget in widgets if isinstance(widget, ttk.Label)]
+                        observed["button_styles"] = [button.cget("style") for button in buttons]
+                        observed["label_styles"] = [label.cget("style") for label in labels]
+                        style = ttk.Style(window)
+                        observed["colors"] = (
+                            style.lookup("Popup.TLabel", "background"),
+                            style.lookup("Popup.TLabel", "foreground"),
+                        )
+                        next(button for button in buttons if button.cget("text") == selection).invoke()
+
+                    self.root.after(50, respond)
+                    result = getattr(themed_messagebox, kind)("Test message", "Example text", parent=self.root)
+                    self.assertEqual(result, expected)
+                    self.assertEqual(observed["background"], DARK_BACKGROUND if dark else "#f3f6fa")
+                    self.assertTrue(all(offset <= 2 for offset in observed["center"]))
+                    self.assertTrue(all(style == "Popup.TLabel" for style in observed["label_styles"]))
+                    self.assertTrue(all(style == "Popup.TButton" for style in observed["button_styles"]))
+                    self.assertEqual(observed["colors"], (
+                        DARK_BACKGROUND if dark else "#f3f6fa", DARK_TEXT if dark else "#203550",
+                    ))
+
+    def test_message_restores_existing_modal_and_honours_safe_default(self):
+        self.root.attributes("-alpha", 0)
+        self.root.deiconify()
+        self.root.update()
+        self.app.open_monitoring_protocol()
+        assistant = self.app.monitoring_protocol_dialog
+        self.addCleanup(assistant.close)
+        assistant.show_guidance()
+        guidance = assistant.guidance_window
+        defaults = []
+
+        def dismiss():
+            window = next(
+                child for child in self.root.winfo_children()
+                if isinstance(child, tk.Toplevel) and child.title() == "Confirm"
+            )
+            widgets = [window]
+            for widget in widgets:
+                widgets.extend(widget.winfo_children())
+            buttons = [widget for widget in widgets if isinstance(widget, ttk.Button)]
+            defaults.extend(button.cget("text") for button in buttons if str(button.cget("default")) == "active")
+            window.tk.call(window.protocol("WM_DELETE_WINDOW"))
+
+        self.root.after(50, dismiss)
+        result = themed_messagebox.askyesno("Confirm", "Continue?", parent=self.root, default="no")
+        self.assertFalse(result)
+        self.assertEqual(defaults, ["No"])
+        self.assertIs(guidance.grab_current(), guidance)
+        guidance.destroy()
 
     def assert_calendar_at_button(self, window, button):
         border = max(0, window.winfo_rootx() - window.winfo_x())
@@ -970,8 +1122,65 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(other.note_entry.cget("background"), DARK_SURFACE)
         self.assert_navigation_icons(other, True)
 
+    def test_chart_accessibility_setting_is_saved_and_restored(self):
+        self.root.attributes("-alpha", 0)
+        self.root.deiconify()
+        self.app.tabs.select(self.app.settings)
+        self.root.update()
+        combo = self.app.settings.accessibility
+        self.assertTrue(combo.winfo_ismapped())
+        self.assertFalse(hasattr(self.app.dashboard, "accessibility"))
+        for dark, choice in ((False, "Protanopia"), (True, "Dyslexia")):
+            if self.app.settings.dark_mode.get() != dark:
+                self.app.settings.dark_mode_button.invoke()
+            combo.set(choice)
+            combo.event_generate("<<ComboboxSelected>>")
+            self.root.update()
+            self.assertEqual(self.app.dashboard.palette_name, choice)
+            self.assertEqual(json.loads((self.path / "chart_accessibility.json").read_text()), {"palette": choice})
+
+        other_root = tk.Tk()
+        other_root.attributes("-alpha", 0)
+        self.addCleanup(other_root.destroy)
+        other = ReadingDisplay(other_root, self.path, self.path, self.database)
+        other_root.update()
+        self.assertEqual(other.settings.accessibility.get(), "Dyslexia")
+        self.assertEqual(other.dashboard.palette_name, "Dyslexia")
+        self.assertEqual(other.dashboard.chart.cget("background").lower(), "#faf8f5")
+        other.open_report()
+        self.assertEqual(other.report_dialog.palette, "Dyslexia")
+        other.report_dialog.close()
+        other.open_assessment()
+        self.assertEqual(other.assessment_dialog.palette, "Dyslexia")
+        other.assessment_dialog.close()
+
+    def test_chart_accessibility_save_failure_restores_selection(self):
+        self.app.settings.accessibility.set("Tritanopia")
+        self.app.change_chart_accessibility(None)
+        preference = self.path / "chart_accessibility.json"
+        with patch("bp_app.display.save_chart_accessibility", side_effect=OSError("cannot write")), \
+                patch("bp_app.display.messagebox.showerror") as error:
+            self.app.settings.accessibility.set("Dyslexia")
+            self.app.change_chart_accessibility(None)
+        error.assert_called_once()
+        self.assertEqual(self.app.settings.accessibility.get(), "Tritanopia")
+        self.assertEqual(self.app.dashboard.palette_name, "Tritanopia")
+        self.assertEqual(json.loads(preference.read_text()), {"palette": "Tritanopia"})
+
+    def test_invalid_chart_accessibility_preference_is_reported_without_overwriting(self):
+        preference = self.path / "chart_accessibility.json"
+        preference.write_text('{"palette": "Invalid"}', encoding="utf-8")
+        other_root = tk.Tk()
+        other_root.withdraw()
+        self.addCleanup(other_root.destroy)
+        with patch("bp_app.display.messagebox.showerror") as error:
+            other = ReadingDisplay(other_root, self.path, self.path, self.database)
+        error.assert_called_once()
+        self.assertEqual(other.settings.accessibility.get(), "Normal Vision")
+        self.assertEqual(json.loads(preference.read_text()), {"palette": "Invalid"})
+
     def test_existing_and_new_dropdowns_follow_appearance_switches(self):
-        combo = self.app.dashboard.accessibility
+        combo = self.app.settings.accessibility
         popup = self.root.tk.call("ttk::combobox::PopdownWindow", str(combo))
         listbox = str(popup) + ".f.l"
         original = self.root.tk.call(listbox, "cget", "-background")

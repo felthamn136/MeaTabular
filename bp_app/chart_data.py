@@ -33,6 +33,11 @@ class RawPoint:
 
 @dataclass(frozen=True)
 class ChartData:
+    """Hold PressurePoint, PulsePoint and RawPoint tuples.
+
+    ``total`` counts input rows; ``reading_count`` counts rows within the range.
+    """
+
     start: date
     end: date
     scale: str
@@ -101,7 +106,7 @@ def average_points(timestamp, readings):
     )
 
 
-def build_chart_data(rows, period, custom_range=None, today=None):
+def build_chart_data(rows, period, custom_range=None, today=None) -> ChartData:
     start, end, scale = chart_range(period, today or date.today(), custom_range)
     groups = {}
     raw = []

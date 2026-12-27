@@ -4,8 +4,11 @@ import sqlite3
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
+from . import themed_messagebox as messagebox
+
+from .dashboard import CHART_PALETTES, WrappingFrame
 from .gp_details_view import GPDetailsEditor
 from .personal_details_view import PersonalDetailsEditor
 from .paths import create_user_backup
@@ -32,7 +35,8 @@ def age_reference(age_text):
 
 
 class Settings(ttk.Frame):
-    def __init__(self, parent, database, dark_mode, change_appearance, brand_image=None):
+    def __init__(self, parent, database, dark_mode, change_appearance, brand_image, *,
+                 accessibility_choice, accessibility_status, change_accessibility):
         super().__init__(parent, padding=8, style="Dashboard.TFrame")
         self.database = database
         self.snapshot = None
@@ -53,18 +57,33 @@ class Settings(ttk.Frame):
         appearance = ttk.Frame(content, padding=8, style="DashboardCard.TFrame")
         appearance.pack(fill="x", pady=(0, 8))
         self.dark_mode = tk.BooleanVar(master=self, value=dark_mode)
+        appearance_controls = WrappingFrame(appearance, style="DashboardCard.TFrame", gap=12)
+        appearance_controls.pack(fill="x")
         self.dark_mode_button = ttk.Checkbutton(
-            appearance, text="Dark mode", variable=self.dark_mode,
+            appearance_controls, text="Dark mode", variable=self.dark_mode,
             command=lambda: change_appearance(self.dark_mode), style="DashboardCard.TCheckbutton",
         )
-        self.dark_mode_button.pack(side="left")
-        ttk.Label(appearance, text="Chart accessibility colours and PDF reports are unchanged.",
-                  style="DashboardMuted.TLabel").pack(
-            side="left", padx=(12, 0)
+        appearance_controls.add(self.dark_mode_button)
+        accessibility_group = ttk.Frame(appearance_controls, style="DashboardCard.TFrame")
+        ttk.Label(accessibility_group, text="Chart accessibility", style="DashboardMuted.TLabel").pack(
+            side="left", padx=(0, 5)
         )
-        self.backup_button = ttk.Button(appearance, text="Back up database...", command=self.backup,
+        self.accessibility = ttk.Combobox(
+            accessibility_group, textvariable=accessibility_choice, values=tuple(CHART_PALETTES),
+            state="readonly", width=15,
+        )
+        self.accessibility.pack(side="left")
+        self.accessibility.bind("<<ComboboxSelected>>", change_accessibility)
+        appearance_controls.add(accessibility_group)
+        self.backup_button = ttk.Button(appearance_controls, text="Back up database...", command=self.backup,
                                         style="Dashboard.TButton")
-        self.backup_button.pack(side="left", padx=(12, 0))
+        appearance_controls.add(self.backup_button)
+        accessibility_message = ttk.Label(
+            appearance, textvariable=accessibility_status, style="DashboardCard.TLabel", justify="left",
+        )
+        accessibility_message.pack(fill="x")
+        appearance.bind("<Configure>", lambda event: accessibility_message.configure(
+            wraplength=max(1, event.width - 18)), add="+")
 
         self.personal_details = PersonalDetailsEditor(content, database)
         self.personal_details.pack(fill="x", pady=(0, 8))

@@ -12,13 +12,18 @@ from collections import deque
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, font, messagebox, ttk
+from tkinter import filedialog, font, messagebox as help_messagebox, ttk
+
+from . import themed_messagebox as messagebox
 from typing import Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageTk
 
-from .dashboard import DEFAULT_LINE_STYLE, Dashboard, WrappingFrame
-from .appearance import DARK_TEXT, Appearance, apply_current_appearance, center_window, load_dark_mode, save_dark_mode
+from .dashboard import CHART_PALETTES, DEFAULT_LINE_STYLE, Dashboard, WrappingFrame
+from .appearance import (
+    DARK_TEXT, Appearance, apply_current_appearance, center_window, load_chart_accessibility,
+    load_dark_mode, save_chart_accessibility, save_dark_mode,
+)
 from .automatic_sessions_view import AutomaticSessionEditor
 from .csv_import_view import CSVImportDialog
 from .date_picker import DatePicker, format_custom_date
@@ -359,6 +364,7 @@ class ReadingDisplay:
         )
         ttk.Style(root).configure("TLabelframe.Label", font=self.section_heading_font)
         self.appearance_path = database.parent / "appearance.json"
+        self.chart_accessibility_path = database.parent / "chart_accessibility.json"
         self.appearance = Appearance(root, self.section_heading_font)
         root._appearance_controller = self.appearance
         try:
@@ -370,6 +376,13 @@ class ReadingDisplay:
             dark_mode = False
         if dark_mode:
             self.appearance.apply(True)
+        try:
+            chart_accessibility = load_chart_accessibility(self.chart_accessibility_path, CHART_PALETTES)
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+            messagebox.showerror(
+                "Could not load chart accessibility", f"Using Normal Vision. {exc}", parent=root,
+            )
+            chart_accessibility = "Normal Vision"
         self.folder = tk.StringVar(value=str(folder) if folder else "")
         self.data_folder = data_folder
         self.database = database
@@ -437,7 +450,11 @@ class ReadingDisplay:
         )
         root.bind("<Destroy>", self.release_icons, add="+")
         root.title("MeaTabularBP")
-        root.geometry("1280x720")
+        root.minsize(1024, 680)
+        root.geometry(
+            f"{max(1024, min(1280, root.winfo_screenwidth() - 40))}x"
+            f"{max(680, min(720, root.winfo_screenheight() - 100))}"
+        )
         root.protocol("WM_DELETE_WINDOW", self.close)
 
         toolbar = ttk.Frame(root, style="Dashboard.TFrame")
@@ -449,6 +466,7 @@ class ReadingDisplay:
             command=self.open_help, style="Dashboard.TButton",
         )
         self.help_button.pack(side="right")
+        ttk.Label(root, textvariable=self.status, padding=10).pack(side="bottom", fill="x")
         self.tabs = ttk.Notebook(root, style="App.TNotebook")
         self.tabs.pack(fill="both", expand=True, padx=10, pady=(4, 0))
         self.dashboard = Dashboard(
@@ -459,6 +477,8 @@ class ReadingDisplay:
             self.open_sync, lambda: self.tabs.select(self.statistics), self.open_report, self.open_manual_entry,
             self.open_csv_import, self.open_assessment, self.open_monitoring_protocol,
         )
+        self.dashboard.palette_name = chart_accessibility
+        self.dashboard.accessibility_choice.set(chart_accessibility)
         self.add_icon_tab(self.dashboard, "Dashboard", "dashboard")
         history = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
         self.add_icon_tab(history, "Measurement History", "history")
@@ -477,6 +497,9 @@ class ReadingDisplay:
         self.add_icon_tab(self.medication_register, "Medication Register", "medication")
         self.settings = Settings(
             self.tabs, self.database, self.appearance.dark, self.change_appearance, self.dashboard.brand_image,
+            accessibility_choice=self.dashboard.accessibility_choice,
+            accessibility_status=self.dashboard.accessibility_status,
+            change_accessibility=self.change_chart_accessibility,
         )
         self.add_icon_tab(self.settings, "Settings", "settings")
         self.device_tab = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
@@ -696,7 +719,6 @@ class ReadingDisplay:
         self.automatic_settings = AutomaticSessionEditor(device_content, self.database)
         self.automatic_settings.pack(fill="x", pady=(8, 0))
         bind_canvas_scrolling(self.device_canvas, device_content)
-        ttk.Label(root, textvariable=self.status, padding=10).pack(fill="x")
         apply_current_appearance(root)
 
         try:
@@ -873,7 +895,8 @@ class ReadingDisplay:
             self.assessment_dialog.lift()
             return
         self.assessment_dialog = HomeAssessmentDialog(
-            self.root, self.database, parse_custom_date, center_window, self.calendar_icons, self.open_report,
+            self.root, self.database, parse_custom_date, center_window, self.calendar_icons,
+            self.dashboard.palette_name,
         )
 
     def open_monitoring_protocol(self):
@@ -894,6 +917,19 @@ class ReadingDisplay:
             self.update_navigation_icons(previous)
             variable.set(previous)
             messagebox.showerror("Could not save appearance", str(exc), parent=self.root)
+
+    def change_chart_accessibility(self, event):
+        selected = self.dashboard.accessibility_choice.get()
+        if selected not in CHART_PALETTES:
+            self.dashboard.change_accessibility(event)
+            return
+        try:
+            save_chart_accessibility(self.chart_accessibility_path, selected)
+        except OSError as exc:
+            self.dashboard.accessibility_choice.set(self.dashboard.palette_name)
+            messagebox.showerror("Could not save chart accessibility", str(exc), parent=self.root)
+            return
+        self.dashboard.change_accessibility(event)
 
     def open_manual_entry(self):
         if self.manual_entry_dialog is not None and self.manual_entry_dialog.winfo_exists():
@@ -1524,6 +1560,9 @@ class ReadingDisplay:
                 self.sync_dialog.finish("Synchronisation failed. Please check the error and try again.", False)
             self.show_sync_error(describe_transfer_error(error, self.download_stage), error, self.download_stage)
             return
+        self._complete_download(result)
+
+    def _complete_download(self, result):
         rows, added, duplicates, conflicts = result
         details = []
         device_save_error = None
@@ -1628,11 +1667,12 @@ class ReadingDisplay:
             messagebox.showinfo(
                 "Device operation in progress",
                 "Please wait for the Bluetooth search, pairing or transfer to finish before closing.",
+                parent=self.root,
             )
             return
         if self.help_window is not None and self.help_window.winfo_exists() and self.help_window.view.printing:
-            messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
-                                parent=self.root)
+            help_messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
+                                     parent=self.root)
             return
         if not self.confirm_note_changes():
             return
@@ -1648,6 +1688,9 @@ class ReadingDisplay:
                 return
         if self.csv_import_dialog is not None and self.csv_import_dialog.winfo_exists():
             self.csv_import_dialog.close()
+        if self.assessment_dialog is not None and self.assessment_dialog.winfo_exists():
+            if not self.assessment_dialog.close():
+                return
         if self.monitoring_protocol_dialog is not None and self.monitoring_protocol_dialog.winfo_exists():
             if not self.monitoring_protocol_dialog.close():
                 return

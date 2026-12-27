@@ -35,6 +35,10 @@ class ReadingTests(unittest.TestCase):
         # Finalize Tk variables on the Tk thread before a later transfer worker runs.
         self.addCleanup(gc.collect)
 
+    def set_chart_accessibility(self, app, value):
+        app.settings.accessibility.set(value)
+        app.change_chart_accessibility(None)
+
     def test_settings_backup_uses_selected_path_and_reports_errors(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)
@@ -664,6 +668,36 @@ class ReadingTests(unittest.TestCase):
                 assert_group(dialog.save_button.master)
                 dialog.close()
 
+    def test_status_bar_remains_visible_at_minimum_window_size(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            with (
+                patch.object(root, "winfo_screenwidth", return_value=1280),
+                patch.object(root, "winfo_screenheight", return_value=768),
+            ):
+                app = ReadingDisplay(root, data, data, data / "readings.sqlite3")
+            root.deiconify()
+            root.update()
+            status = next(
+                child for child in root.winfo_children()
+                if child.winfo_class() == "TLabel" and str(child.cget("textvariable")) == str(app.status)
+            )
+            self.assertEqual(root.minsize(), (1024, 680))
+            self.assertGreaterEqual(root.winfo_width(), 1024)
+            self.assertGreaterEqual(root.winfo_height(), 680)
+            for tab in (app.dashboard, app.history_tab, app.settings):
+                app.tabs.select(tab)
+                root.geometry("800x600")
+                root.update()
+                self.assertEqual((root.winfo_width(), root.winfo_height()), (1024, 680))
+                self.assertTrue(status.winfo_ismapped())
+                self.assertGreaterEqual(status.winfo_y(), 0)
+                self.assertLessEqual(status.winfo_y() + status.winfo_height(), root.winfo_height())
+                self.assertGreaterEqual(status.winfo_height(), status.winfo_reqheight())
+
     def test_dashboard_preview_can_be_opened_and_history_remains_accessible(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)
@@ -692,7 +726,8 @@ class ReadingTests(unittest.TestCase):
             self.assertTrue(app.dashboard.report_button.instate(["!disabled"]))
             self.assertTrue(app.dashboard.assessment_button.instate(["!disabled"]))
             self.assertTrue(app.dashboard.monitoring_protocol_button.instate(["!disabled"]))
-            self.assertEqual(app.dashboard.monitoring_protocol_button.cget("text"), "Prompted BP Protocol")
+            self.assertEqual(app.dashboard.report_button.cget("text"), "Generate Full GP Report")
+            self.assertEqual(app.dashboard.monitoring_protocol_button.cget("text"), "Prompted PB Assistant")
             app.dashboard.report_button.invoke()
             self.assertEqual(app.report_dialog.title(), "Generate GP Report")
             self.assertEqual(app.report_dialog.line_style, "Straight Lines (Raw)")
@@ -701,7 +736,7 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(app.assessment_dialog.title(), "Home Monitoring Assessment")
             app.assessment_dialog.close()
             app.dashboard.monitoring_protocol_button.invoke()
-            self.assertEqual(app.monitoring_protocol_dialog.title(), "Prompted blood pressure monitoring protocol")
+            self.assertEqual(app.monitoring_protocol_dialog.title(), "Prompted PB Assistant")
             protocol_dialog = app.monitoring_protocol_dialog
             app.dashboard.monitoring_protocol_button.invoke()
             self.assertIs(app.monitoring_protocol_dialog, protocol_dialog)
@@ -768,7 +803,7 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(len(app.dashboard.chart.find_withtag("target-line")), 2)
             self.assertEqual(app.dashboard.period.get(), "7 Days")
             self.assertEqual(app.dashboard.chart_display.get(), "Individual Measurements")
-            self.assertEqual(app.dashboard.accessibility.get(), "Normal Vision")
+            self.assertEqual(app.settings.accessibility.get(), "Normal Vision")
             self.assertFalse(hasattr(app.dashboard, "line_style"))
             self.assertIn("daily averages", app.dashboard.summary_text.get())
             app.dashboard.daily_average_checkbox.invoke()
@@ -786,8 +821,7 @@ class ReadingTests(unittest.TestCase):
             app.dashboard.period.event_generate("<<ComboboxSelected>>")
             app.dashboard.chart_display.set("Morning Sessions")
             app.dashboard.chart_display.event_generate("<<ComboboxSelected>>")
-            app.dashboard.accessibility.set("Tritanopia")
-            app.dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Tritanopia")
             app.tabs.select(app.history_tab)
             root.update()
             app.tabs.select(app.dashboard)
@@ -795,7 +829,7 @@ class ReadingTests(unittest.TestCase):
             self.assertFalse(app.dashboard.show_target_lines.get())
             self.assertEqual(app.dashboard.period.get(), "7 Days")
             self.assertEqual(app.dashboard.chart_display.get(), "Morning Sessions")
-            self.assertEqual(app.dashboard.accessibility.get(), "Tritanopia")
+            self.assertEqual(app.settings.accessibility.get(), "Tritanopia")
 
             next_root = tk.Tk()
             next_root.attributes("-alpha", 0.0)
@@ -805,7 +839,8 @@ class ReadingTests(unittest.TestCase):
             self.assertTrue(next_app.dashboard.show_target_lines.get())
             self.assertEqual(next_app.dashboard.period.get(), "7 Days")
             self.assertEqual(next_app.dashboard.chart_display.get(), "Individual Measurements")
-            self.assertEqual(next_app.dashboard.accessibility.get(), "Normal Vision")
+            self.assertEqual(next_app.settings.accessibility.get(), "Tritanopia")
+            self.assertEqual(next_app.dashboard.palette_name, "Tritanopia")
 
     def test_dashboard_startup_reports_read_failure_and_can_retry(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1015,8 +1050,7 @@ class ReadingTests(unittest.TestCase):
             dashboard.from_date.set((today - timedelta(days=1)).strftime("%d/%m/%Y"))
             dashboard.to_date.set(today.strftime("%d/%m/%Y"))
             dashboard.apply_button.invoke()
-            dashboard.accessibility.set("Deuteranopia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Deuteranopia")
             dashboard.target_checkbox.invoke()
             dashboard.from_date.set("pending edit")
             archive_readings(database, [
@@ -1102,8 +1136,7 @@ class ReadingTests(unittest.TestCase):
             dashboard = app.dashboard
             self.assertEqual(dashboard.active_display_mode, "Individual Measurements")
             dashboard.daily_average_checkbox.invoke()
-            dashboard.accessibility.set("Deuteranopia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Deuteranopia")
             dashboard.period.set("24 Hrs")
             dashboard.period.event_generate("<<ComboboxSelected>>")
             root.update()
@@ -1261,8 +1294,7 @@ class ReadingTests(unittest.TestCase):
                 "Dyslexia": ("#db6a00", "#0072b2"),
             }
             for palette, colors in palettes.items():
-                dashboard.accessibility.set(palette)
-                dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+                self.set_chart_accessibility(app, palette)
                 root.update()
                 self.assertEqual(len(dashboard.chart.find_withtag("target-line")), 2)
                 self.assertEqual(len(dashboard.chart.find_withtag("target-legend")), 2)
@@ -1412,8 +1444,7 @@ class ReadingTests(unittest.TestCase):
             dashboard.daily_average_checkbox.invoke()
             dashboard.period.set("24 Hrs")
             dashboard.period.event_generate("<<ComboboxSelected>>")
-            dashboard.accessibility.set("Protanopia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Protanopia")
             root.update()
             data_before = dashboard.chart_data
             self.assertFalse(hasattr(dashboard, "line_style"))
@@ -1461,13 +1492,12 @@ class ReadingTests(unittest.TestCase):
                 "Normal Vision": ("#0053c6", "#df2525", "#6a2aca"),
             }
             self.assertEqual(
-                tuple(dashboard.accessibility.cget("values")),
+                tuple(app.settings.accessibility.cget("values")),
                 ("Normal Vision", "Protanopia", "Deuteranopia", "Tritanopia", "Dyslexia"),
             )
-            self.assertEqual(dashboard.accessibility.get(), "Normal Vision")
+            self.assertEqual(app.settings.accessibility.get(), "Normal Vision")
             for name, colors in expected.items():
-                dashboard.accessibility.set(name)
-                dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+                self.set_chart_accessibility(app, name)
                 root.update()
                 self.assertIs(dashboard.chart_data, original_data)
                 self.assertEqual(sorted(dashboard.point_details.values()), descriptions)
@@ -1495,19 +1525,17 @@ class ReadingTests(unittest.TestCase):
                     tooltip = [item for item in chart.find_withtag("point-tooltip") if chart.type(item) == "text"]
                     self.assertEqual(len(tooltip), 1)
                     self.assertEqual(chart.itemcget(tooltip[0], "text"), dashboard.point_details[markers[0]])
-            dashboard.accessibility.set("Protanopia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
-            dashboard.accessibility.set("Unsupported")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Protanopia")
+            self.set_chart_accessibility(app, "Unsupported")
             root.update()
-            self.assertEqual(dashboard.accessibility.get(), "Protanopia")
+            self.assertEqual(app.settings.accessibility.get(), "Protanopia")
             self.assertIn("Unrecognized", dashboard.accessibility_status.get())
             self.assertEqual(dashboard.palette_name, "Protanopia")
             app.tabs.select(app.history_tab)
             root.update()
             app.tabs.select(dashboard)
             root.update()
-            self.assertEqual(dashboard.accessibility.get(), "Protanopia")
+            self.assertEqual(app.settings.accessibility.get(), "Protanopia")
             self.assertTrue(all(
                 chart.itemcget(item, "fill").lower() == "#d55e00"
                 for item in chart.find_withtag("systolic-series")
@@ -1529,8 +1557,7 @@ class ReadingTests(unittest.TestCase):
             chart = dashboard.chart
             original_data = dashboard.chart_data
             original_descriptions = sorted(dashboard.point_details.values())
-            dashboard.accessibility.set("Dyslexia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Dyslexia")
             root.update()
             self.assertEqual(chart.cget("background").lower(), "#faf8f5")
             self.assertIs(dashboard.chart_data, original_data)
@@ -1566,17 +1593,15 @@ class ReadingTests(unittest.TestCase):
             root.update()
             app.tabs.select(dashboard)
             root.update()
-            self.assertEqual(dashboard.accessibility.get(), "Dyslexia")
+            self.assertEqual(app.settings.accessibility.get(), "Dyslexia")
             self.assertEqual(chart.cget("background").lower(), "#faf8f5")
-            dashboard.accessibility.set("Protanopia")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Protanopia")
             root.update()
             self.assertEqual(chart.cget("background"), "white")
             self.assertTrue(all(
                 chart.itemcget(item, "fill").lower() == "#dce4ec" for item in chart.find_withtag("chart-grid")
             ))
-            dashboard.accessibility.set("Normal Vision")
-            dashboard.accessibility.event_generate("<<ComboboxSelected>>")
+            self.set_chart_accessibility(app, "Normal Vision")
             root.update()
             self.assertEqual(chart.cget("background"), "white")
 

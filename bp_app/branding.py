@@ -2,7 +2,9 @@
 
 from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from PIL import Image, ImageTk
 

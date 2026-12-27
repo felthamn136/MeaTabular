@@ -3,7 +3,9 @@
 import sqlite3
 import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from .deleted_readings import list_deleted_readings, restore_reading
 

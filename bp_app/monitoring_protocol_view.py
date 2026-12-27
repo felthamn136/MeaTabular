@@ -10,12 +10,9 @@ import time
 import tkinter as tk
 import winsound
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 from .appearance import apply_current_appearance
-from .scrolling import bind_canvas_scrolling
-
-
 BREATHING_STAGES = (
     ("Settle into position",
      "Sit back with your spine supported, feet flat and legs uncrossed. Rest your cuffed arm on the table "
@@ -24,9 +21,10 @@ BREATHING_STAGES = (
      "Close your eyes gently or soften your gaze. Notice the air moving in and out through your nose. "
      "Feel your body against the chair and your feet on the floor. Let any tension settle."),
     ("Slow, comfortable breathing",
-     "If it helps, rest your free hand on your lower belly. Breathe in gently through your nose and out "
-     "through your nose or softly parted lips, for five seconds each. Let your belly move softly and keep "
-     "your shoulders relaxed. Do not force or strain; stop if uncomfortable."),
+     "If it feels comfortable, place your free hand on your lower belly. Breathe in gently through your nose, "
+     "then breathe out slowly through your nose or mouth. You can follow the on-screen count, taking about "
+     "five seconds for each breath in and five seconds for each breath out. Keep your shoulders relaxed. "
+     "Do not force your breathing, and stop if you feel uncomfortable."),
     ("Return to normal breathing",
      "Let go of counting and breathe normally. Keep your arm relaxed, back supported and feet flat. "
      "Sit quietly until the first reading."),
@@ -129,7 +127,10 @@ class MonitoringProtocolDialog(tk.Toplevel):
         super().__init__(parent)
         self.withdraw()
         self.transient(parent)
-        self.title("Prompted blood pressure monitoring protocol")
+        self.title("Prompted PB Assistant")
+        self._prompted_bp_assistant = True
+        self.center_window = center_window
+        self.guidance_window = None
         self.phase = "ready"
         self.phase_started = 0.0
         self.started_at = 0.0
@@ -159,7 +160,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
 
         content = ttk.Frame(self, padding=12)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="Prompted BP Protocol", style="ProtocolHeading.TLabel").pack(anchor="w")
+        ttk.Label(content, text="Prompted PB Assistant", style="ProtocolHeading.TLabel").pack(anchor="w")
         ttk.Label(content, text="A timer to support your home blood pressure routine.",
                   style="ProtocolMuted.TLabel").pack(anchor="w", pady=(2, 8))
         buttons = ttk.Frame(content)
@@ -171,21 +172,8 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.start_button = ttk.Button(buttons, text="Start", command=self.start, style="DashboardPrimary.TButton")
         self.start_button.pack(side="right", padx=(0, 8))
 
-        container = ttk.Frame(content)
-        container.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(
-            container, highlightthickness=0, background="#f3f6fa",
-            width=max(300, min(960, self.winfo_screenwidth() - 80)),
-            height=max(200, min(420, self.winfo_screenheight() - 220)),
-        )
-        scrollbar = ttk.Scrollbar(container, orient="vertical", command=self.canvas.yview)
-        self.canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        self.canvas.pack(side="left", fill="both", expand=True)
-        body = ttk.Frame(self.canvas)
-        body_window = self.canvas.create_window(0, 0, window=body, anchor="nw")
-        self.canvas.bind("<Configure>", lambda event: self.canvas.itemconfigure(body_window, width=event.width))
-        body.bind("<Configure>", lambda _event: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        body = ttk.Frame(content)
+        body.pack(fill="both", expand=True)
 
         top = ttk.Frame(body)
         top.pack(fill="x", pady=(0, 8))
@@ -260,33 +248,32 @@ class MonitoringProtocolDialog(tk.Toplevel):
         )
         self.safety_label.pack(fill="x", pady=(0, 8))
         self.guidance_button = ttk.Button(
-            body, text="Show NICE home monitoring guidance (NG136)", command=self.toggle_guidance)
+            body, text="Show NICE home monitoring guidance (NG136)", command=self.show_guidance)
         self.guidance_button.pack(fill="x")
-        self.guidance = ttk.LabelFrame(body, text="NICE home monitoring guidance (NG136)", padding=10)
-        self.guidance_text = ttk.Label(
-            self.guidance,
-            text="For confirming a diagnosis: take two consecutive seated readings at least one minute apart, "
-                 "twice daily, ideally morning and evening, for at least 4 days and ideally 7. Exclude day 1 "
-                 "and average the remaining readings. Use a validated device and a suitable cuff in a quiet, "
-                 "relaxed setting, with the arm supported.\n\n"
-                 "The 5-minute, 1-minute and 3-minute timer sequence is a separate prompting aid, not a "
-                 "NICE requirement. The app does not verify technique or diagnose hypertension. "
-                 "Review results with your clinician.",
-            wraplength=850, justify="left",
-        )
-        self.guidance_text.pack(anchor="w")
-        ttk.Label(self.guidance, text="Source: NICE NG136, recommendations 1.1.3-1.1.4 and 1.2.7").pack(
-            anchor="w", pady=(5, 0),
-        )
         body.bind("<Configure>", lambda event: (
             self.safety_label.configure(wraplength=max(1, event.width - 30)),
             self.breathing_description.configure(wraplength=max(1, event.width - 30)),
-            self.guidance_text.configure(wraplength=max(1, event.width - 50)),
         ), add="+")
-        bind_canvas_scrolling(self.canvas, body)
         self.protocol("WM_DELETE_WINDOW", self.close)
-        center_window(self, parent)
         apply_current_appearance(self)
+        self.geometry(f"{min(1000, self.winfo_screenwidth() - 40)}x{self.winfo_screenheight() - 100}")
+        self.breathing_title.set(BREATHING_STAGES[2][0])
+        self.breathing_text.set(BREATHING_STAGES[2][1])
+        self.breathing_count.set("Breathe out gently: 5")
+        self.voice_status.set("Some Windows voices could not be loaded. The other voices remain available.")
+        self.speech_status.set("Spoken stage guidance is on; the breathing count is shown on screen.")
+        self.breathing_card.pack(fill="x", before=self.safety_label, pady=(0, 10))
+        self.update_idletasks()
+        height = self.winfo_reqheight()
+        self.breathing_card.pack_forget()
+        self.breathing_title.set("")
+        self.breathing_text.set("")
+        self.breathing_count.set("")
+        self.voice_status.set("")
+        self.speech_status.set("")
+        self.geometry(f"{min(1000, self.winfo_screenwidth() - 40)}x{height}")
+        self.resizable(False, False)
+        center_window(self, parent)
         self.deiconify()
 
     def reflow(self, event):
@@ -301,13 +288,67 @@ class MonitoringProtocolDialog(tk.Toplevel):
             self.timer_card.grid_configure(row=0, column=0, columnspan=1, padx=(0, 8), pady=0)
             self.options_card.grid_configure(row=0, column=1, columnspan=1)
 
-    def toggle_guidance(self):
-        if self.guidance.winfo_manager():
-            self.guidance.pack_forget()
-            self.guidance_button.configure(text="Show NICE home monitoring guidance (NG136)")
-        else:
-            self.guidance.pack(fill="x", pady=(6, 0))
-            self.guidance_button.configure(text="Hide NICE home monitoring guidance (NG136)")
+    def show_guidance(self):
+        if self.guidance_window is not None and self.guidance_window.winfo_exists():
+            self.guidance_window.lift()
+            return
+        window = tk.Toplevel(self)
+        self.guidance_window = window
+        window.withdraw()
+        window.transient(self)
+        window.title("NICE home monitoring guidance (NG136)")
+        content = ttk.Frame(window, padding=18)
+        content.pack(fill="both", expand=True)
+        ttk.Label(content, text="NICE home monitoring guidance (NG136)",
+                  style="ProtocolHeading.TLabel").pack(anchor="w", pady=(0, 12))
+        ttk.Label(
+            content,
+            text="For confirming a diagnosis: take two consecutive seated readings at least one minute apart, "
+                 "twice daily, ideally morning and evening, for at least 4 days and ideally 7. Exclude day 1 "
+                 "and average the remaining readings. Use a validated device and a suitable cuff in a quiet, "
+                 "relaxed setting, with the arm supported.\n\n"
+                 "The 5-minute, 1-minute and 3-minute timer sequence is a separate prompting aid, not a "
+                 "NICE requirement. The app does not verify technique or diagnose hypertension. "
+                 "Review results with your clinician.",
+            wraplength=600, justify="left",
+        ).pack(anchor="w")
+        ttk.Label(
+            content, text="Source: NICE NG136, recommendations 1.1.3-1.1.4 and 1.2.7",
+            style="ProtocolMuted.TLabel",
+        ).pack(anchor="w", pady=(12, 0))
+        ttk.Button(content, text="Close", command=window.destroy).pack(anchor="e", pady=(12, 0))
+        self.center_popup(window)
+        window.grab_set()
+
+    def center_popup(self, window):
+        self.center_window(window, self)
+        window.update_idletasks()
+        x = window.winfo_x() + round(
+            self.winfo_rootx() + self.winfo_width() / 2 - window.winfo_rootx() - window.winfo_width() / 2
+        )
+        y = window.winfo_y() + round(
+            self.winfo_rooty() + self.winfo_height() / 2 - window.winfo_rooty() - window.winfo_height() / 2
+        )
+        window.geometry(f"{x:+d}{y:+d}")
+
+    def show_error(self, title, message):
+        previous_grab = self.grab_current()
+        window = tk.Toplevel(self)
+        window.withdraw()
+        window.transient(self)
+        window.title(title)
+        content = ttk.Frame(window, padding=18)
+        content.pack(fill="both", expand=True)
+        ttk.Label(content, text=title, style="ProtocolHeading.TLabel").pack(anchor="w", pady=(0, 12))
+        ttk.Label(content, text=message, wraplength=500, justify="left").pack(anchor="w")
+        ttk.Button(content, text="OK", command=window.destroy).pack(anchor="e", pady=(12, 0))
+        self.center_popup(window)
+        window.grab_set()
+        try:
+            self.wait_window(window)
+        finally:
+            if previous_grab is not None and previous_grab.winfo_exists():
+                previous_grab.grab_set()
 
     def start(self):
         if self.phase != "ready":
@@ -326,7 +367,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.check_speech()
         now = time.monotonic()
         elapsed = max(0, int(now - self.phase_started))
-        if self.phase in ("rest", "pause", "interval"):
+        if self.phase in ("rest", "pause", "interval", "reading"):
             total = max(0, int(now - self.started_at))
             self.clock_text.set(f"{total // 60:02d}:{total % 60:02d}")
         if self.phase == "rest":
@@ -349,12 +390,26 @@ class MonitoringProtocolDialog(tk.Toplevel):
                 self.sync_noise()
         elif self.phase == "interval":
             if elapsed >= 180:
-                self.phase = "complete"
-                self.phase_text.set("Stopwatch stopped")
+                self.phase = "reading"
+                self.phase_text.set("When the reading is finished, select Finish session.")
                 self.prompt_text.set("Take second blood pressure reading")
+                self.start_button.configure(text="Finish session", command=self.finish, state="normal")
                 self.prompt_reading("Take the second blood pressure reading. Stay still and breathe normally.")
-        if self.phase in ("rest", "pause", "interval") or self.speech_process is not None:
+        if self.phase in ("rest", "pause", "interval", "reading") or self.speech_process is not None:
             self.timer_id = self.after(100, self.tick)
+
+    def finish(self):
+        if self.phase != "reading":
+            return
+        total = max(0, int(time.monotonic() - self.started_at))
+        self.clock_text.set(f"{total // 60:02d}:{total % 60:02d}")
+        self.phase = "complete"
+        self.phase_text.set("The session has ended.")
+        self.prompt_text.set("Session complete")
+        self.start_button.configure(state="disabled")
+        if self.timer_id is not None and self.speech_process is None:
+            self.after_cancel(self.timer_id)
+            self.timer_id = None
 
     def reset(self):
         if self.timer_id is not None:
@@ -367,7 +422,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.clock_text.set("00:00")
         self.phase_text.set("Press Start and remain seated.")
         self.prompt_text.set("Ready to begin")
-        self.start_button.configure(state="normal")
+        self.start_button.configure(text="Start", command=self.start, state="normal")
 
     def close(self):
         if self.timer_id is not None:
@@ -563,7 +618,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
                 self.speech_enabled.set(False)
                 self.voice_picker.configure(state="disabled")
                 self.speech_status.set(f"Spoken guidance failed (error {result}). Visual guidance continues.")
-                if self.speech_is_reading and self.phase in ("pause", "complete"):
+                if self.speech_is_reading and self.phase in ("pause", "reading", "complete"):
                     if self.noise_playing:
                         self.bell()
                     else:
@@ -601,10 +656,9 @@ class MonitoringProtocolDialog(tk.Toplevel):
         if should_play and not self.noise_playing:
             if not self.noise_file.is_file():
                 self.noise_enabled.set(False)
-                messagebox.showerror(
+                self.show_error(
                     "Could not play pink noise",
                     "The selected WAV file is no longer available. Tick Pink noise to choose a file.",
-                    parent=self,
                 )
                 return False
             try:
@@ -614,14 +668,14 @@ class MonitoringProtocolDialog(tk.Toplevel):
                 )
             except (OSError, RuntimeError) as exc:
                 self.noise_enabled.set(False)
-                messagebox.showerror("Could not play pink noise", str(exc), parent=self)
+                self.show_error("Could not play pink noise", str(exc))
                 return False
             self.noise_playing = True
         elif not should_play and self.noise_playing:
             try:
                 winsound.PlaySound(None, 0)
             except (OSError, RuntimeError) as exc:
-                messagebox.showerror("Could not stop pink noise", str(exc), parent=self)
+                self.show_error("Could not stop pink noise", str(exc))
                 return False
             self.noise_playing = False
         return True

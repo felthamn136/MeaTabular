@@ -1,6 +1,6 @@
 import unittest
 import tkinter as tk
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from bp_app.chart_data import (
     build_chart_data, build_trend_points, chart_range, chart_ticks, daily_average_data, value_axis_ticks,
@@ -177,6 +177,86 @@ class ChartDataTests(unittest.TestCase):
 
 
 class ChartRenderingTests(unittest.TestCase):
+    def test_pulse_overlap_moves_marker_but_preserves_position_and_details(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        canvas = tk.Canvas(root)
+        rows = [reading("2026-12-24 09:00:00", 120, 80, 60),
+                reading("2026-12-25 09:00:00", 140, 90, 65)]
+        raw = build_chart_data(rows, "7 Days", today=date(2026, 12, 25))
+        for data in (raw, daily_average_data(raw)):
+            for distinguish in (False, True):
+                with self.subTest(daily=data.daily_averages, distinguish=distinguish):
+                    details = draw_dashboard_chart(
+                        canvas, 1000, 350, data, DASHBOARD_NORMAL_PALETTE, distinguish=distinguish,
+                    )
+                    pressure = canvas.find_withtag("diastolic-series")[0]
+                    pulse = canvas.find_withtag("pulse-series")[0]
+                    px1, py1, px2, py2 = canvas.coords(pressure)
+                    x1, y1, x2, y2 = canvas.coords(pulse)
+                    true_x, true_y = (px1 + px2) / 2, (py1 + py2) / 2
+                    pulse_x, pulse_y = (x1 + x2) / 2, (y1 + y2) / 2
+                    self.assertGreaterEqual(abs(pulse_x - true_x), 10)
+                    self.assertAlmostEqual(pulse_y, true_y)
+                    connector = canvas.find_withtag("pulse-offset-connector")
+                    self.assertTrue(connector)
+                    self.assertEqual(canvas.coords(connector[0]), [true_x, true_y, pulse_x, pulse_y])
+                    self.assertTrue(canvas.itemcget(connector[0], "dash"))
+                    self.assertEqual(details[pulse], details[pressure])
+                    self.assertIn("120/80 mmHg", details[pulse])
+                    self.assertIn("Bpm: 60", details[pulse])
+                    line = canvas.find_withtag("pulse-line")[0]
+                    self.assertEqual(canvas.coords(line)[:2], [true_x, true_y])
+
+    def test_pulse_overlap_near_right_edge_moves_left(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        canvas = tk.Canvas(root)
+        data = build_chart_data([
+            reading("2026-12-25 08:00:00", 120, 80, 60),
+            reading("2026-12-25 23:59:59", 140, 90, 54),
+        ], "24 Hrs", today=date(2026, 12, 25))
+        draw_dashboard_chart(canvas, 1000, 350, data, DASHBOARD_NORMAL_PALETTE)
+        pressure = canvas.coords(canvas.find_withtag("diastolic-series")[-1])
+        pulse = canvas.coords(canvas.find_withtag("pulse-series")[-1])
+        self.assertLess(pulse[0], pressure[0])
+        self.assertGreaterEqual(pressure[0] - pulse[0], 10)
+        self.assertAlmostEqual(pulse[1], pressure[1])
+
+    def test_pulse_avoids_other_readings_and_uses_ring_when_crowded(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        canvas = tk.Canvas(root)
+        data = build_chart_data([
+            reading("2026-12-25 09:00:00", 120, 80, 60),
+            reading("2026-12-25 09:01:00", 140, 90, 42),
+        ], "24 Hrs", today=date(2026, 12, 25))
+        details = draw_dashboard_chart(canvas, 1000, 350, data, DASHBOARD_NORMAL_PALETTE)
+        other_pressure = canvas.coords(canvas.find_withtag("diastolic-series")[0])
+        pulse = canvas.find_withtag("pulse-series")[-1]
+        pulse_box = canvas.coords(pulse)
+        self.assertAlmostEqual(pulse_box[1], other_pressure[1])
+        self.assertGreaterEqual(pulse_box[0] - other_pressure[0], 12)
+        self.assertIn("Time: 09:01:00", details[pulse])
+
+        base = datetime(2026, 12, 25, 8)
+        rows = [
+            reading((base + timedelta(minutes=19 * i)).strftime("%Y-%m-%d %H:%M:%S"),
+                    120 if i % 2 else 140, 80, 40 if i == 3 else (60 if i % 2 else 100))
+            for i in range(9)
+        ]
+        data = build_chart_data(rows, "24 Hrs", today=date(2026, 12, 25))
+        details = draw_dashboard_chart(canvas, 1000, 350, data, DASHBOARD_NORMAL_PALETTE)
+        ring = canvas.find_withtag("pulse-series")[4]
+        self.assertEqual(canvas.coords(ring)[2] - canvas.coords(ring)[0], 16)
+        self.assertEqual(canvas.itemcget(ring, "fill"), "")
+        self.assertIn("Bpm: 100", details[ring])
+        order = canvas.find_all()
+        self.assertGreater(order.index(canvas.find_withtag("systolic-series")[4]), order.index(ring))
+
     def test_combined_daily_chart_averages_and_leaves_missing_days_empty(self):
         root = tk.Tk()
         root.withdraw()

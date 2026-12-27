@@ -83,6 +83,8 @@ class ReportReading:
 
 @dataclass(frozen=True)
 class ReportSession:
+    """A session and its associated ReportReading instances in the report snapshot."""
+
     session_id: int
     session_date: date
     period: str
@@ -100,6 +102,8 @@ class ReportEvent:
 
 @dataclass(frozen=True)
 class ReportData:
+    """A snapshot containing ReportReading, ReportSession, Medication and ReportEvent tuples."""
+
     options: ReportOptions
     generated_at: datetime
     patient: PersonalDetails
@@ -111,7 +115,7 @@ class ReportData:
     events: tuple
 
 
-def load_report_data(database, options: ReportOptions):
+def load_report_data(database, options: ReportOptions, *, require_targets=True, assessment_tracking=False) -> ReportData:
     validate_report_options(options)
     if not database.is_file():
         raise ValueError("Save the patient's personal details in Settings before generating a report.")
@@ -139,10 +143,11 @@ def load_report_data(database, options: ReportOptions):
         target_row = connection.execute(
             "SELECT systolic, diastolic FROM agreed_targets WHERE id = 1"
         ).fetchone()
-        if target_row is None:
+        if target_row is None and require_targets:
             raise ValueError("Save your agreed systolic and diastolic values in Settings before generating a report.")
-        targets = Targets(*target_row)
-        validate_targets(targets)
+        targets = Targets(*target_row) if target_row is not None else None
+        if targets is not None:
+            validate_targets(targets)
 
         note_field = "COALESCE(n.note_text, '')" if options.include_notes else "''"
         note_join = "LEFT JOIN measurement_notes n ON n.reading_id = r.reading_id" if options.include_notes else ""
@@ -187,7 +192,10 @@ def load_report_data(database, options: ReportOptions):
             raise ValueError("A saved measurement has an invalid numeric value.")
         if not isinstance(note, str):
             raise ValueError("A measurement note is invalid.")
-        if options.contains(parsed.date()):
+        if options.contains(parsed.date()) or (
+            assessment_tracking and options.assessment is not None
+            and parsed.date().toordinal() == options.assessment.end.toordinal() + 1
+        ):
             readings.append(ReportReading(
                 parsed, systolic, diastolic, pulse, movement, heartbeat, session_id, note, bool(manual),
                 bool(imported), bool(movement_recorded), bool(heartbeat_recorded),
@@ -235,5 +243,5 @@ def load_report_data(database, options: ReportOptions):
         medications if options.include_medications else (), tuple(events),
     )
     if options.assessment is not None:
-        validate_report_assessment(options.assessment, report)
+        validate_report_assessment(options.assessment, report, allow_overnight=assessment_tracking)
     return report

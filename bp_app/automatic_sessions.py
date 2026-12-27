@@ -70,6 +70,7 @@ def save_settings(database, previous, settings):
 
 
 def tracking_bounds(timestamp, wake_time, bed_time):
+    """Return wake and bed datetimes for the wake-based day containing timestamp."""
     wake = datetime.combine(timestamp.date(), time.fromisoformat(wake_time))
     if timestamp < wake:
         wake -= timedelta(days=1)
@@ -92,6 +93,11 @@ def timing_guidance(start, period, wake_time, bed_time, morning_start=None):
 
 
 def assign_new_device_readings(connection, added):
+    """Assign newly saved device readings using the caller's database transaction.
+
+    Ambiguous matches, completed sessions, and readings earlier than a session's
+    first reading are left unassigned; tracking days can extend past midnight.
+    """
     row = connection.execute(
         "SELECT enabled, wake_time, bed_time FROM automatic_session_settings WHERE id = 1"
     ).fetchone()

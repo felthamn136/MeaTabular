@@ -5,7 +5,9 @@ import sqlite3
 import tkinter as tk
 from datetime import date, datetime, time
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import ttk
+
+from . import themed_messagebox as messagebox
 
 from PIL import Image, ImageTk
 
@@ -381,6 +383,46 @@ def target_reference_lines(targets, palette):
     )
 
 
+def _draw_pulse_markers(canvas, points, left, right, pulse_color):
+    marker_spacing = 12
+    pressure_cells = {}
+    for _, x, systolic_y, diastolic_y, _, _, _ in points:
+        for y in (systolic_y, diastolic_y):
+            cell = (math.floor(x / marker_spacing), math.floor(y / marker_spacing))
+            pressure_cells.setdefault(cell, set()).add((x, y))
+
+    def overlaps_pressure(x, y):
+        column, row = math.floor(x / marker_spacing), math.floor(y / marker_spacing)
+        return any(
+            abs(x - px) < marker_spacing and abs(y - py) < marker_spacing
+            for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+            for px, py in pressure_cells.get((column + dx, row + dy), ())
+        )
+
+    details = {}
+    for _, x, _, _, pulse_y, description, point_tag in points:
+        pulse_x = x
+        radius = 4
+        if overlaps_pressure(x, pulse_y):
+            candidates = (x + offset for distance in (12, 24, 36) for offset in (distance, -distance))
+            pulse_x = next(
+                (candidate for candidate in candidates
+                 if left + 5 <= candidate <= right - 5 and not overlaps_pressure(candidate, pulse_y)),
+                None,
+            )
+            if pulse_x is None:
+                pulse_x, radius = x, 8
+            else:
+                canvas.create_line(x, pulse_y, pulse_x, pulse_y, fill=pulse_color, dash=(2, 2),
+                                   tags="pulse-offset-connector")
+        marker = canvas.create_oval(
+            pulse_x - radius, pulse_y - radius, pulse_x + radius, pulse_y + radius,
+            fill="" if radius > 4 else "white", outline=pulse_color, width=2, tags=("pulse-series", point_tag),
+        )
+        details[marker] = description
+    return details
+
+
 def draw_dashboard_chart(
     canvas, width, height, data, palette, distinguish=False, dyslexia=False,
     targets=None, empty_message="No readings in this range",
@@ -512,7 +554,7 @@ def draw_dashboard_chart(
     for segment in segments:
         draw_series_line(canvas, segment, pulse_color, "pulse-line", dashed=True, smooth=False)
 
-    details = {}
+    points = []
     for pressure, pulse in zip(dot_pressure, dot_pulse):
         x = x_position(pressure.timestamp)
         systolic_y = y_position(round_chart_value(pressure.systolic), pressure_ticks)
@@ -530,10 +572,14 @@ def draw_dashboard_chart(
             point_tag = "raw-point"
         description += (f"\nBlood pressure: {round_chart_value(pressure.systolic)}/"
                         f"{round_chart_value(pressure.diastolic)} mmHg\nBpm: {round_chart_value(pulse.bpm)}")
+        points.append((pressure, x, systolic_y, diastolic_y, pulse_y, description, point_tag))
+
+    details = _draw_pulse_markers(canvas, points, left, right, pulse_color)
+    for pressure, x, systolic_y, diastolic_y, _, description, point_tag in points:
         for name, y, color in (("systolic", systolic_y, systolic_color),
-                               ("diastolic", diastolic_y, diastolic_color), ("pulse", pulse_y, pulse_color)):
+                               ("diastolic", diastolic_y, diastolic_color)):
             shape = canvas.create_rectangle if distinguish and name == "diastolic" else canvas.create_oval
-            marker = shape(x - 4, y - 4, x + 4, y + 4, fill="white" if name == "pulse" else color,
+            marker = shape(x - 4, y - 4, x + 4, y + 4, fill=color,
                            outline=color, width=2, tags=(f"{name}-series", point_tag))
             details[marker] = description
         if data.daily_averages and days <= 7 and right - left >= days * 65:
@@ -566,6 +612,7 @@ class Dashboard(ttk.Frame):
         self.chart_error = False
         self.point_details = {}
         self.palette_name = "Normal Vision"
+        self.accessibility_choice = tk.StringVar(master=self, value=self.palette_name)
         self.summary_text = tk.StringVar(master=self, value="Select Dashboard to load the charts.")
         self.accessibility_status = tk.StringVar(master=self)
         self.target_status = tk.StringVar(master=self, value="Select Dashboard to load agreed values.")
@@ -615,14 +662,6 @@ class Dashboard(ttk.Frame):
         )
         filters.add(self.daily_average_checkbox)
 
-        accessibility_group = ttk.Frame(filters, style="DashboardCard.TFrame")
-        ttk.Label(accessibility_group, text="Accessibility", style="DashboardMuted.TLabel").pack(side="left", padx=(0, 5))
-        self.accessibility = ttk.Combobox(accessibility_group, values=tuple(CHART_PALETTES), state="readonly", width=15)
-        self.accessibility.set(self.palette_name)
-        self.accessibility.pack(side="left")
-        self.accessibility.bind("<<ComboboxSelected>>", self.change_accessibility)
-        filters.add(accessibility_group)
-
         self.target_checkbox = ttk.Checkbutton(
             filters, text="Show reference lines", variable=self.show_target_lines, style="DashboardCard.TCheckbutton",
             state="disabled", command=self.change_target_lines,
@@ -656,11 +695,11 @@ class Dashboard(ttk.Frame):
         self.statistics_button = ttk.Button(actions, text="Measurement Statistics", command=open_statistics, style="Dashboard.TButton")
         self.import_csv_button = ttk.Button(actions, text="Import CSV", command=open_csv_import, style="Dashboard.TButton")
         self.refresh_button = ttk.Button(actions, text="Refresh", command=self.refresh, style="Dashboard.TButton")
-        self.report_button = ttk.Button(actions, text="Generate GP Report", command=open_report, style="Dashboard.TButton")
+        self.report_button = ttk.Button(actions, text="Generate Full GP Report", command=open_report, style="Dashboard.TButton")
         self.assessment_button = ttk.Button(actions, text="Home Monitoring Assessment", command=open_assessment,
                                             style="Dashboard.TButton")
         self.monitoring_protocol_button = ttk.Button(
-            actions, text="Prompted BP Protocol", command=open_monitoring_protocol, style="Dashboard.TButton",
+            actions, text="Prompted PB Assistant", command=open_monitoring_protocol, style="Dashboard.TButton",
         )
         for button in (self.sync_button, self.manual_entry_button, self.statistics_button, self.import_csv_button,
                        self.refresh_button, self.report_button, self.assessment_button, self.monitoring_protocol_button):
@@ -673,8 +712,7 @@ class Dashboard(ttk.Frame):
         summary_row.add(ttk.Label(summary_row, text="SUMMARY", style="DashboardMuted.TLabel"))
         summary_row.add(ttk.Label(summary_row, textvariable=self.summary_text, style="DashboardCard.TLabel"))
         summary_row.add(ttk.Label(summary_row, textvariable=self.target_status, style="DashboardMuted.TLabel"))
-        summary_row.add(ttk.Label(summary_row, textvariable=self.accessibility_status, style="DashboardCard.TLabel"))
-        for variable in (self.summary_text, self.target_status, self.accessibility_status):
+        for variable in (self.summary_text, self.target_status):
             variable.trace_add("write", lambda *_args: summary_row.schedule_layout())
 
         chart_card = ttk.Frame(self, padding=2, style="DashboardCard.TFrame", relief="solid", borderwidth=1)
@@ -737,9 +775,9 @@ class Dashboard(ttk.Frame):
         self.redraw()
 
     def change_accessibility(self, _event):
-        selected = self.accessibility.get()
+        selected = self.accessibility_choice.get()
         if selected not in CHART_PALETTES:
-            self.accessibility.set(self.palette_name)
+            self.accessibility_choice.set(self.palette_name)
             self.accessibility_status.set("Unrecognized accessibility option.")
             return
         self.palette_name = selected

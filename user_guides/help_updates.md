@@ -6,7 +6,7 @@
 
 Mea Tabula is a Windows personal health-record application. Have your computer and any monitoring instructions from your healthcare professional available. A connected monitor is not needed to review readings already stored.
 
-Open the supplied application or launcher. The Dashboard appears first. This guide describes the current build; screen size and Windows appearance can affect the layout.
+Open the supplied application or launcher. The Dashboard appears first. The main window requires at least 1024 by 680 pixels; allow extra screen space for window borders, the taskbar and display scaling. Windows appearance can affect the layout.
 
 Mea Tabula is a record-keeping aid, not a medical assessment, diagnostic system or substitute for professional advice. Retain an independent record of important information during beta use.
 
@@ -34,13 +34,13 @@ Select the question-mark Help button to open this guide.
 
 1. Open Settings and enter personal details if you intend to create a GP report. Check identification details carefully.
 
-2. Save the systolic and diastolic values agreed with your clinician; there are no defaults. These and valid personal details are required for a GP report.
+2. Save the systolic and diastolic values agreed with your clinician; there are no defaults. These and valid personal details are required for the full GP report. The assessment report can be previewed without agreed values, but its reference lines will be unavailable.
 
 Settings also offers age-based NICE treatment-monitoring guidance for adults. Enter an age and choose Show guidance. It is not a diagnosis or a personal target; ask your clinician about your own circumstances. It does not save the age or change agreed values, the chart reference lines or reports.
 
 3. If using a monitor, configure and, if needed, pair it in Device Setup as described in Section 7.
 
-4. Choose Dark mode in Settings if preferred. You can change chart accessibility separately on the Dashboard.
+4. Choose Dark mode and Chart accessibility in Settings if preferred. These settings are independent and are restored when the app reopens.
 
 To add readings, use a configured monitor, Manual Entry or Import CSV. Then review Measurement History and keep an appropriately protected backup. These methods do not replace the measuring technique recommended by your clinician.
 
@@ -54,9 +54,9 @@ Personal records are stored locally in a SQLite database. The packaged beta uses
 
 ### 6.1 The main view
 
-The Dashboard opens with the last seven calendar days, daily averages and Normal Vision. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and agreed values without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
+The Dashboard opens with the last seven calendar days and daily averages. Chart accessibility defaults to Normal Vision until changed in Settings. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and agreed values without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
 
-The left axis shows blood pressure in mmHg: each vertical pair joins a systolic and diastolic marker. The dashed pulse line uses the right-hand bpm axis. The axes adjust to the displayed values; separate reference lines mark the agreed systolic and diastolic values.
+The left axis shows blood pressure in mmHg: each vertical pair joins a systolic and diastolic marker. The dashed pulse line uses the right-hand bpm axis. The axes adjust to the displayed values; separate reference lines mark the agreed systolic and diastolic values. To keep blood pressure markers visible, overlapping pulse markers may be shifted sideways, with a dotted connector showing their true position. In crowded areas an outline ring is used instead. Hover values remain unchanged.
 
 ### 6.2 Choosing a period
 
@@ -80,7 +80,7 @@ Display can show all individual measurements, morning-session readings or evenin
 
 ### 6.5 Accessibility and reference lines
 
-Accessibility offers Normal Vision, Protanopia, Deuteranopia, Tritanopia and Dyslexia chart styles. Colour-blind options use differently shaped diastolic markers as well as colours. Dyslexia uses a cream background and darker text. Individual needs vary; these styles do not guarantee suitability for everyone.
+Chart accessibility in Settings offers Normal Vision, Protanopia, Deuteranopia, Tritanopia and Dyslexia chart styles. The selected style is saved and restored when the app reopens. Colour-blind options use differently shaped diastolic markers as well as colours. Dyslexia uses a cream background and darker text. Individual needs vary; these styles do not guarantee suitability for everyone.
 
 Show reference lines marks the current agreed systolic and diastolic values using different colours and dash patterns, with a legend entry for each. It is unavailable until values are saved in Settings. Current values apply to the entire chart and are not a record of historical targets.
 
@@ -88,11 +88,11 @@ Charts and statistics are descriptive. The reference lines are not a diagnosis o
 
 ### 6.6 Dashboard shortcuts
 
-Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Protocol opens the optional timer. Home Monitoring Assessment opens a temporary reviewed assessment. Generate GP Report lets you choose, preview and save a report.
+Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted PB Assistant opens the optional timer. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
 
 ### 6.7 Appearance and calendars
 
-Settings offers light and dark application appearance; chart accessibility colours are controlled separately and PDF reports are unchanged. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file pickers and message boxes use system appearance and positioning.
+Settings offers light and dark application appearance; chart accessibility is controlled separately and also applies to report charts. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file pickers and message boxes use system appearance and positioning.
 
 Help pages fit the window and resize with it. Select Larger page to zoom in, then use the mouse wheel to move vertically and Shift+mouse wheel to move horizontally. Focus the page to use the arrow keys or Page Up and Page Down.
 
@@ -184,11 +184,11 @@ Open Measurement Sessions, choose a date and Morning or Evening, and select Star
 
 To change assignments in a completed session, first choose Resume Selected. Use Unassign Selected to remove eligible assignments. Delete Selected removes the session after confirmation, but not its readings. Refresh the lists after concurrent changes.
 
-### 9.4 Prompted BP Protocol
+### 9.4 Prompted PB Assistant
 
-The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues throughout and normally ends at 09:00. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement. Select Show NICE home monitoring guidance (NG136) to read the full guidance. Scroll the protocol window if needed; Start, Reset and Close remain below the scroll area.
+The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues while you take the second reading; select Finish session afterwards to stop it and confirm the session has ended. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement. Select Show NICE home monitoring guidance (NG136) to read the full guidance in a separate window.
 
-Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after completion. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
+Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after the second-reading prompt. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
 
 Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
 
@@ -208,7 +208,7 @@ These are general visual guides, not diagnoses or personal targets. Follow your 
 
 ### 10.2 Agreed values
 
-In Settings, enter the systolic and diastolic values agreed with your clinician, then choose Save Values. Both must be positive whole numbers, with systolic greater than diastolic. Previous four-limit ranges are retained and shown, but not automatically converted. Enter agreed values before using the reference lines or generating a report. The chart and report use current values, not a history of earlier targets.
+In Settings, enter the systolic and diastolic values agreed with your clinician, then choose Save Values. Both must be positive whole numbers, with systolic greater than diastolic. Previous four-limit ranges are retained and shown, but not automatically converted. Agreed values are needed for reference lines and the full GP report, but not the assessment report. Charts use current values, not a history of earlier targets.
 
 ### 10.3 Home Monitoring Assessment
 
@@ -216,7 +216,9 @@ Choose Home Monitoring Assessment on the Dashboard, enter a start date (day 1) a
 
 The screen flags missing days or sessions, unassigned or date-mismatched sessions, and short intervals. Automatic sessions use wake-based tracking days, including after-midnight readings; other readings use calendar dates. The app cannot verify posture, device accuracy or actual technique. This is not a diagnosis or a claim of NICE compliance.
 
-The selection is temporary. To include it in a report, open the report from the assessment and include its entire period and all loaded overnight reading dates. If readings or assignments change, reload and review the assessment.
+The selection is temporary. After calculation, choose Preview assessment report to open a separate Home Monitoring Assessment PDF. Review the patient details, average, daily summary, notes and readings, then choose Save reviewed report and confirm your review. The report lists all loaded readings, including those not selected, and includes the medication register and patient-reported events when present.
+
+Its chart shows selected individual readings, including day 1; overnight readings use their measurement dates. Saved agreed values appear as dashed reference lines; if unavailable, save them in Settings and generate a new preview. If readings or assignments change, reload and review the assessment. Closing it discards the selection; saved PDFs remain snapshots.
 
 # Page 20
 
@@ -224,13 +226,13 @@ The selection is temporary. To include it in a report, open the report from the 
 
 ### 12.1 Before generating a report
 
-Save valid personal details and all four personal blood pressure range limits in Settings. GP details are optional. Check the patient's identity and discuss the report with a healthcare professional. It is a patient-controlled record, not a clinical assessment. The app does not email reports.
+Save valid personal details and the systolic and diastolic agreed values in Settings. GP details are optional. Check the patient's identity and discuss the report with a healthcare professional. It is a patient-controlled record, not a clinical assessment. The app does not email reports.
 
 ### 12.2 Choose the period and contents
 
-Choose Generate GP Report on the Dashboard, or open it from a reviewed Home Monitoring Assessment. Select 24 Hrs (today), Last 7 days, Last 30 days or an inclusive Custom period. A report covers at most one year.
+Choose Generate Full GP Report on the Dashboard. Select 24 Hrs (today), Last 7 days, Last 30 days or an inclusive Custom period. A report covers at most one year. The separate Home Monitoring Assessment report is previewed from the assessment window; see Section 10.
 
-Choose whether to include the Statistics snapshot, medication register, patient-reported medication events and their notes, observations, and measurement notes. When offered, the reviewed assessment can also be included. Statistics is optional and for information only; the descriptive measurement summary is always included.
+Choose whether to include the Statistics snapshot, medication register, patient-reported medication events and their notes, observations, and measurement notes. Statistics is optional and for information only; the descriptive measurement summary is always included.
 
 Choose Preview PDF and review the whole report, patient identity, period and selected sections. Changing any report option invalidates the preview: generate and review a new one before selecting Save reviewed PDF. A later database change does not alter the already generated preview.
 
@@ -240,7 +242,7 @@ One landscape page shows the Dashboard's combined blood pressure and pulse chart
 
 Daily averages include each chart-filtered reading equally, including day 1, and are not session or assessment averages. The optional Statistics snapshot shows up to four latest individual readings in the report period, irrespective of the Dashboard session filter. Its colours and table are an informational visual guide, not a diagnosis.
 
-An included assessment must fit completely within the report period, including day 1 and the calendar dates of all loaded overnight readings. It lists all loaded readings, including those not selected. If assessment data has changed, reload and review it before generating a preview.
+Both combined report charts use the same marker overlap treatment as the Dashboard: dotted connectors show shifted pulse positions, while outline rings indicate crowded overlaps. The assessment report has its own selected-reading chart and does not copy the visible Dashboard chart.
 
 ### 12.4 Privacy and PDF handling
 
@@ -294,7 +296,7 @@ For manual entry, check every required value and ensure each date and time is un
 
 ### 14.5 Assessment or report cannot be previewed
 
-Check saved required personal details and agreed values, the selected report period and the one-year limit. An included assessment must fit within that period, including overnight measurement dates. If assessment data has changed, reload and review the selection. Changing a report option requires a fresh preview before saving. Read any error rather than assuming a PDF was saved.
+Check saved required personal details, the selected period and the one-year limit. The full GP report also requires agreed values; the assessment report can be previewed without them but will not show reference lines. If assessment data has changed, reload and review the selection. Changing a report option requires a fresh preview before saving. Read any error rather than assuming a PDF was saved.
 
 ### 14.6 No pink noise is heard
 

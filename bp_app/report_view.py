@@ -6,7 +6,9 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
+
+from . import themed_messagebox as messagebox
 
 from .date_picker import DatePicker, format_custom_date
 from .preview_files import PreviewLease
@@ -14,7 +16,111 @@ from .readings import measurement_warnings
 from .report_data import ReportOptions, load_report_data, validate_report_options
 
 
-class ReportDialog(tk.Toplevel):
+class ReportPreviewMixin:
+    report_save_title = "Save reviewed GP report"
+    report_filename = "Blood Pressure GP Report.pdf"
+
+    def preview_readings(self, data):
+        return data.readings
+
+    def preview(self):
+        self.options_changed()
+        try:
+            from reportlab.pdfbase.pdfdoc import PDFError
+            from reportlab.platypus.doctemplate import LayoutError
+            from .report_pdf import build_report_pdf
+        except ImportError as exc:
+            messagebox.showerror(
+                "Could not generate report",
+                f"The PDF component is unavailable. Install the application requirements and try again.\n\n{exc}",
+                parent=self,
+            )
+            return
+        try:
+            data = self.load_preview_data()
+            flagged = sum(
+                bool(measurement_warnings(item.systolic, item.diastolic, item.pulse))
+                for item in self.preview_readings(data)
+            )
+            if flagged and not messagebox.askyesno(
+                "Check report measurements",
+                f"{flagged} measurement(s) have zero, negative, non-integer or inconsistent values. "
+                "Check the originals in Measurement History. This is not a diagnosis.\n\n"
+                "Continue generating the preview?",
+                parent=self, default="no",
+            ):
+                self.status.set("Preview cancelled. Check the measurements in Measurement History.")
+                return
+            if self.preview_lease is None:
+                self.preview_lease = PreviewLease(self.database)
+            path = self.preview_lease.create()
+            self.preview_files.append(path)
+            self.build_preview_pdf(data, path, build_report_pdf)
+            generated = path.read_bytes()
+            os.startfile(str(path))
+        except (ImportError, OSError, sqlite3.Error, ValueError, TypeError, OverflowError, PDFError, LayoutError) as exc:
+            self.status.set("Preview failed. No report is ready to save.")
+            messagebox.showerror("Could not generate report", str(exc), parent=self)
+            return
+        self.preview_bytes = generated
+        self.save_button.configure(state="normal")
+        self.status.set("Preview generated. Review the patient identity and all content before saving.")
+
+    def save(self):
+        if self.preview_bytes is None:
+            messagebox.showerror("Preview required", "Generate and review a new preview first.", parent=self)
+            return
+        if not messagebox.askyesno(
+            "Confirm report review",
+            "Have you reviewed the preview and confirmed the patient identity and report content are correct?",
+            parent=self,
+        ):
+            return
+        filename = filedialog.asksaveasfilename(
+            parent=self, title=self.report_save_title, defaultextension=".pdf",
+            filetypes=(("PDF document", "*.pdf"),), initialfile=self.report_filename,
+        )
+        if not filename:
+            return
+        destination = Path(filename)
+        if any(destination.resolve() == item.resolve() for item in self.preview_files):
+            messagebox.showerror("Could not save report", "Choose a location other than the temporary preview.", parent=self)
+            return
+        temp_path = None
+        try:
+            fd, temp_name = tempfile.mkstemp(prefix=".MeaTabularBP-save-", suffix=".tmp", dir=destination.parent)
+            temp_path = Path(temp_name)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(self.preview_bytes)
+            os.replace(temp_path, destination)
+        except OSError as exc:
+            cleanup_error = ""
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError as cleanup:
+                    cleanup_error = f"\nTemporary file could not be removed: {temp_path}\n{cleanup}"
+            messagebox.showerror("Could not save report", f"{exc}{cleanup_error}", parent=self)
+            return
+        self.status.set("Reviewed PDF saved. Protect the file and share it securely.")
+        messagebox.showinfo("Report saved", "The reviewed PDF has been saved.", parent=self)
+
+    def cleanup_preview(self):
+        try:
+            failures = self.preview_lease.close() if self.preview_lease is not None else []
+        except (OSError, sqlite3.Error) as exc:
+            failures = [str(exc)]
+        if failures:
+            messagebox.showerror(
+                "Could not remove temporary previews",
+                "Close the PDF viewer and try again. These temporary files contain patient information:\n\n"
+                + "\n".join(failures), parent=self,
+            )
+            return False
+        return True
+
+
+class ReportDialog(ReportPreviewMixin, tk.Toplevel):
     def __init__(
         self, parent, database, parse_date, center_window, calendar_icons,
         palette="Normal Vision", line_style="Straight Lines (Raw)", chart_display="Individual Measurements",
@@ -172,97 +278,14 @@ class ReportDialog(tk.Toplevel):
         validate_report_options(options)
         return options
 
-    def preview(self):
-        self.options_changed()
-        path = None
-        try:
-            from reportlab.pdfbase.pdfdoc import PDFError
-            from reportlab.platypus.doctemplate import LayoutError
-            from .report_pdf import build_report_pdf
-        except ImportError as exc:
-            messagebox.showerror(
-                "Could not generate report",
-                f"The PDF component is unavailable. Install the application requirements and try again.\n\n{exc}",
-                parent=self,
-            )
-            return
-        try:
-            data = load_report_data(self.database, self.selected_options())
-            flagged = sum(bool(measurement_warnings(item.systolic, item.diastolic, item.pulse)) for item in data.readings)
-            if flagged and not messagebox.askyesno(
-                "Check report measurements",
-                f"{flagged} measurement(s) have zero, negative, non-integer or inconsistent values. "
-                "Check the originals in Measurement History. This is not a diagnosis.\n\n"
-                "Continue generating the preview?",
-                parent=self, default="no",
-            ):
-                self.status.set("Preview cancelled. Check the measurements in Measurement History.")
-                return
-            if self.preview_lease is None:
-                self.preview_lease = PreviewLease(self.database)
-            path = self.preview_lease.create()
-            self.preview_files.append(path)
-            build_report_pdf(data, path)
-            generated = path.read_bytes()
-            os.startfile(str(path))
-        except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError, PDFError, LayoutError) as exc:
-            self.status.set("Preview failed. No report is ready to save.")
-            messagebox.showerror("Could not generate report", str(exc), parent=self)
-            return
-        self.preview_bytes = generated
-        self.save_button.configure(state="normal")
-        self.status.set("Preview generated. Review the patient identity and all content before saving.")
+    def load_preview_data(self):
+        return load_report_data(self.database, self.selected_options())
 
-    def save(self):
-        if self.preview_bytes is None:
-            messagebox.showerror("Preview required", "Generate and review a new preview first.", parent=self)
-            return
-        if not messagebox.askyesno(
-            "Confirm report review",
-            "Have you reviewed the preview and confirmed the patient identity and report content are correct?",
-            parent=self,
-        ):
-            return
-        filename = filedialog.asksaveasfilename(
-            parent=self, title="Save reviewed GP report", defaultextension=".pdf",
-            filetypes=(("PDF document", "*.pdf"),), initialfile="Blood Pressure GP Report.pdf",
-        )
-        if not filename:
-            return
-        destination = Path(filename)
-        if any(destination.resolve() == item.resolve() for item in self.preview_files):
-            messagebox.showerror("Could not save report", "Choose a location other than the temporary preview.", parent=self)
-            return
-        temp_path = None
-        try:
-            fd, temp_name = tempfile.mkstemp(prefix=".MeaTabularBP-save-", suffix=".tmp", dir=destination.parent)
-            temp_path = Path(temp_name)
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(self.preview_bytes)
-            os.replace(temp_path, destination)
-        except OSError as exc:
-            cleanup_error = ""
-            if temp_path is not None:
-                try:
-                    temp_path.unlink(missing_ok=True)
-                except OSError as cleanup:
-                    cleanup_error = f"\nTemporary file could not be removed: {temp_path}\n{cleanup}"
-            messagebox.showerror("Could not save report", f"{exc}{cleanup_error}", parent=self)
-            return
-        self.status.set("Reviewed PDF saved. Protect the file and share it securely.")
-        messagebox.showinfo("Report saved", "The reviewed PDF has been saved.", parent=self)
+    def build_preview_pdf(self, data, path, build_report_pdf):
+        build_report_pdf(data, path)
 
     def close(self):
-        try:
-            failures = self.preview_lease.close() if self.preview_lease is not None else []
-        except (OSError, sqlite3.Error) as exc:
-            failures = [str(exc)]
-        if failures:
-            messagebox.showerror(
-                "Could not remove temporary previews",
-                "Close the PDF viewer and try again. These temporary files contain patient information:\n\n"
-                + "\n".join(failures), parent=self,
-            )
+        if not self.cleanup_preview():
             return False
         self.grab_release()
         self.destroy()
