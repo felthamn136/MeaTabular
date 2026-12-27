@@ -218,7 +218,7 @@ The screen flags missing days or sessions, unassigned or date-mismatched session
 
 The selection is temporary. After calculation, choose Preview assessment report to open a separate Home Monitoring Assessment PDF. Review the patient details, average, daily summary, notes and readings, then choose Save reviewed report and confirm your review. The report lists all loaded readings, including those not selected, and includes the medication register and patient-reported events when present.
 
-Its chart shows selected individual readings, including day 1; overnight readings use their measurement dates. Saved agreed values appear as dashed reference lines; if unavailable, save them in Settings and generate a new preview. If readings or assignments change, reload and review the assessment. Closing it discards the selection; saved PDFs remain snapshots.
+Its two charts show daily averages and separate morning and evening averages, with up to seven monitoring days per page. Daily averages include all selected readings; AM/PM averages combine selected readings from matching sessions for that period, weighting each reading equally. Gaps mean no selected readings for that day or session. Automatic overnight readings use their tracking day. Day 1 is shown in both charts but remains excluded from the assessment average. Saved agreed values appear as dashed reference lines; if unavailable, save them in Settings and generate a new preview. If readings or assignments change, reload and review the assessment. Closing it discards the selection; saved PDFs remain snapshots.
 
 # Page 20
 
@@ -242,7 +242,7 @@ One landscape page shows the Dashboard's combined blood pressure and pulse chart
 
 Daily averages include each chart-filtered reading equally, including day 1, and are not session or assessment averages. The optional Statistics snapshot shows up to four latest individual readings in the report period, irrespective of the Dashboard session filter. Its colours and table are an informational visual guide, not a diagnosis.
 
-Both combined report charts use the same marker overlap treatment as the Dashboard: dotted connectors show shifted pulse positions, while outline rings indicate crowded overlaps. The assessment report has its own selected-reading chart and does not copy the visible Dashboard chart.
+The report charts use the same marker overlap treatment as the Dashboard: dotted connectors show shifted pulse positions, while outline rings indicate crowded overlaps. The assessment report has its own selected-reading averages and does not copy the visible Dashboard chart.
 
 ### 12.4 Privacy and PDF handling
 

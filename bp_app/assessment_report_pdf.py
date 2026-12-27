@@ -1,7 +1,6 @@
 """Render the reviewed home-monitoring assessment as a separate PDF."""
 
-from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, time
 from pathlib import Path
 
 from reportlab.lib.pagesizes import A4
@@ -10,13 +9,41 @@ from reportlab.platypus import (
     BaseDocTemplate, Image, NextPageTemplate, PageBreak, Paragraph, Spacer, Table, TableStyle,
 )
 
+from .chart_data import ChartData, PressurePoint, PulsePoint
 from .home_assessment import assessment_session_label, assessment_warnings, validate_report_assessment
-from .report_chart import ReadingChart
+from .report_chart import AssessmentChart
 from .report_pdf import (
     BOLD, BODY_FONT_SIZE, FONT, NAVY, _report_page_templates, _report_table_style, check_text, display_date,
     register_report_fonts, rounded_average,
 )
 from .targets import validate_targets
+
+
+def assessment_chart_data(assessment, start, end, *, session_averages=False):
+    groups = {}
+    for reading in assessment.candidates:
+        day = reading.assessment_day
+        if reading.timestamp not in assessment.selected or not start <= day <= end:
+            continue
+        if session_averages:
+            if reading.session_date != day or reading.session_period not in ("morning", "evening"):
+                continue
+            hour = 6 if reading.session_period == "morning" else 18
+        else:
+            hour = 12
+        groups.setdefault(datetime.combine(day, time(hour)), []).append(reading)
+
+    pressure, pulse = [], []
+    for timestamp, readings in sorted(groups.items()):
+        count = len(readings)
+        day = timestamp.date()
+        pressure.append(PressurePoint(
+            timestamp, sum(r.systolic for r in readings) / count, sum(r.diastolic for r in readings) / count,
+            day, day, count,
+        ))
+        pulse.append(PulsePoint(timestamp, sum(r.pulse for r in readings) / count))
+    count = sum(point.reading_count for point in pressure)
+    return ChartData(start, end, "day", tuple(pressure), tuple(pulse), count, count, (), True)
 
 
 def build_assessment_report_pdf(data, destination):
@@ -132,33 +159,38 @@ def build_assessment_report_pdf(data, destination):
     story.append(section("Assessment review notes"))
     story.extend(text(warning) for warning in assessment_warnings(assessment))
 
-    selected_report_readings = tuple(reading for reading in data.readings if reading.timestamp in assessment.selected)
-    chart_start = min([assessment.start] + [reading.timestamp.date() for reading in selected_report_readings])
-    chart_end = max([assessment.end] + [reading.timestamp.date() for reading in selected_report_readings])
-    chart_data = replace(
-        data,
-        options=replace(data.options, start=chart_start, end=chart_end, chart_period="Custom",
-                        chart_display="Individual Measurements", daily_averages=False,
-                        show_ranges=data.targets is not None),
-        readings=selected_report_readings,
-    )
-    story.extend([
-        NextPageTemplate("landscape"), PageBreak(),
-        section("Blood pressure and pulse"),
-        text(f"Patient: {patient.name} | Date of birth: {display_date(date.fromisoformat(patient.date_of_birth))} "
-             f"| Assessment period: {period}"),
-        text("Selected individual measurements are shown, including day 1. Day 1 is excluded only from the "
-             "assessment average. Overnight readings use their measurement date on the chart. "
-             "Shifted pulse markers use dotted connectors; rings mark crowded overlaps."),
-        text(
-            f"Dashed reference lines: systolic {data.targets.systolic} mmHg; "
-            f"diastolic {data.targets.diastolic} mmHg. Current agreed values apply throughout the chart."
-            if data.targets is not None else
-            "Reference lines are unavailable. Save your agreed values in Settings, then generate a new preview."
-        ),
-        ReadingChart(chart_data),
-        NextPageTemplate("portrait"), PageBreak(),
-    ])
+    story.append(NextPageTemplate("landscape"))
+    for session_averages in (False, True):
+        for ordinal in range(assessment.start.toordinal(), assessment.end.toordinal() + 1, 7):
+            chart_start = date.fromordinal(ordinal)
+            chart_end = date.fromordinal(min(ordinal + 6, assessment.end.toordinal()))
+            chart_data = assessment_chart_data(
+                assessment, chart_start, chart_end, session_averages=session_averages,
+            )
+            story.extend([
+                PageBreak(),
+                section("Morning and evening averages" if session_averages else "Daily averages"),
+                text(f"Patient: {patient.name} | Date of birth: {display_date(date.fromisoformat(patient.date_of_birth))} "
+                     f"| Assessment period: {period}"),
+                text(
+                    f"Chart period: {display_date(chart_start)} to {display_date(chart_end)}. "
+                    + ("AM/PM means combine selected readings in matching sessions, weighted per reading. "
+                       "Unassigned or date-mismatched readings are omitted; gaps indicate no selected readings."
+                       if session_averages else
+                       "Means use all selected readings for each monitoring day.")
+                    + " Day 1 is shown but excluded from the assessment summary average. "
+                    "Automatic sessions use their tracking day, including overnight readings."
+                    " Dotted connectors show shifted pulse; rings mark overlaps."
+                ),
+                text(
+                    f"Dashed reference lines: systolic {data.targets.systolic} mmHg; "
+                    f"diastolic {data.targets.diastolic} mmHg. Current agreed values apply throughout the chart."
+                    if data.targets is not None else
+                    "Reference lines are unavailable. Save your agreed values in Settings, then generate a new preview."
+                ),
+                AssessmentChart(data, chart_data, session_averages=session_averages),
+            ])
+    story.extend([NextPageTemplate("portrait"), PageBreak()])
     if data.medications:
         story.extend([
             section("Medication register"),

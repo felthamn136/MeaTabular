@@ -16,19 +16,19 @@ from reportlab.platypus import Image, Paragraph, Table
 from reportlab.lib import colors
 
 from bp_app.automatic_sessions import AutomaticSessionSettings, load_settings, save_settings
-from bp_app.assessment_report_pdf import build_assessment_report_pdf
+from bp_app.assessment_report_pdf import assessment_chart_data, build_assessment_report_pdf
 from bp_app.dashboard import DASHBOARD_NORMAL_PALETTE
 from bp_app.deleted_readings import delete_reading, list_deleted_readings, reading_to_delete, restore_reading
 from bp_app.display import ReadingDisplay, center_window, create_calendar_icon, parse_custom_date
 from bp_app.csv_import import ImportReading, ImportRow, save_import
 from bp_app.gp_details import GPDetails, GPDetailsSnapshot, save_gp_details
-from bp_app.home_assessment import build_assessment, load_assessment_readings
+from bp_app.home_assessment import AssessmentReading, build_assessment, load_assessment_readings
 from bp_app.medications import EventInput, MedicationInput, load_medication_workspace, save_medication, save_medication_event
 from bp_app.manual_entry import ManualMeasurement, save_manual_measurements
 from bp_app.notes import load_note, save_note
 from bp_app.personal_details import PersonalDetails, PersonalDetailsSnapshot, save_personal_details
 from bp_app.preview_files import PreviewLease, cleanup_abandoned_previews, preview_root
-from bp_app.report_chart import PDFChartCanvas, PDFStatisticsCanvas, StatisticsSnapshot, report_chart_data
+from bp_app.report_chart import AssessmentChart, PDFChartCanvas, PDFStatisticsCanvas, StatisticsSnapshot, report_chart_data
 from bp_app.report_data import ReportEvent, ReportOptions, earliest_report_date, load_report_data
 from bp_app.report_pdf import ReadingChart, build_report_pdf, register_report_fonts, rounded_average
 from bp_app.report_view import ReportDialog
@@ -342,9 +342,14 @@ class ReportTests(unittest.TestCase):
         headings = [item.getPlainText() for item in story if isinstance(item, Paragraph)]
         self.assertIn("Medication register", headings)
         self.assertIn("Patient-reported medication events", headings)
-        chart = next(item for item in story if isinstance(item, ReadingChart))
-        self.assertEqual({reading.timestamp for reading in chart.data.readings}, assessment.selected)
+        charts = [item for item in story if isinstance(item, AssessmentChart)]
+        self.assertEqual(len(charts), 2)
+        self.assertEqual([chart.session_averages for chart in charts], [False, True])
+        self.assertEqual([point.reading_count for point in charts[0].chart_data.pressure], [1, 1])
+        self.assertEqual(charts[1].chart_data.pressure, ())
         self.assertIn("Dashed reference lines: systolic 140 mmHg; diastolic 90 mmHg.", " ".join(headings))
+        self.assertIn("Dotted connectors show shifted pulse; rings mark overlaps.", " ".join(headings))
+        chart = charts[0]
         chart.canv = MagicMock()
         with patch("bp_app.report_chart.PDFChartCanvas.create_line", autospec=True) as line:
             chart.draw()
@@ -368,8 +373,8 @@ class ReportTests(unittest.TestCase):
             "Reference lines are unavailable. Save your agreed values in Settings, then generate a new preview.",
             headings,
         )
-        chart = next(item for item in build.call_args.args[0] if isinstance(item, ReadingChart))
-        self.assertFalse(chart.data.options.show_ranges)
+        chart = next(item for item in build.call_args.args[0] if isinstance(item, AssessmentChart))
+        self.assertIsNone(chart.data.targets)
         chart.canv = MagicMock()
         with patch("bp_app.report_chart.PDFChartCanvas.create_line", autospec=True) as line:
             chart.draw()
@@ -410,7 +415,7 @@ class ReportTests(unittest.TestCase):
                 self.assertTrue(connectors)
                 self.assertTrue(all(connector.get("dash") for connector in connectors))
                 if builder is build_assessment_report_pdf:
-                    self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", output.read_bytes())), 3)
+                    self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", output.read_bytes())), 4)
 
     def test_assessment_report_includes_overnight_readings_without_extending_event_period(self):
         self.populate()
@@ -427,8 +432,112 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([event.event.event_date for event in data.events], ["2026-01-02"])
         with patch("bp_app.assessment_report_pdf.BaseDocTemplate.build") as build:
             build_assessment_report_pdf(data, Path(self.folder.name) / "unused.pdf")
-        chart = next(item for item in build.call_args.args[0] if isinstance(item, ReadingChart))
-        self.assertEqual(chart.data.options.end, date(2026, 1, 3))
+        charts = [item for item in build.call_args.args[0] if isinstance(item, AssessmentChart)]
+        self.assertEqual(len(charts), 2)
+        self.assertEqual(charts[0].chart_data.end, date(2026, 1, 2))
+        point = next(point for point in charts[0].chart_data.pressure if point.timestamp.date() == date(2026, 1, 2))
+        self.assertEqual(point.reading_count, 3)
+        self.assertEqual(point.systolic, (121 + 120 + 121) / 3)
+
+    def test_assessment_chart_averages_selected_readings_and_tracking_days(self):
+        readings = (
+            AssessmentReading(datetime(2026, 1, 1, 8), 120, 80, 60, 1, date(2026, 1, 1), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 1, 8, 2), 140, 90, 80, 1, date(2026, 1, 1), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 1, 12), 160, 100, 100, None, None, None, None),
+            AssessmentReading(datetime(2026, 1, 1, 15), 100, 60, 50, 2, date(2026, 1, 2), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 1, 20), 180, 100, 80, 3, date(2026, 1, 1), "evening", "completed"),
+            AssessmentReading(datetime(2026, 1, 1, 20, 2), 200, 110, 90, 3, date(2026, 1, 1), "evening", "completed"),
+            AssessmentReading(datetime(2026, 1, 2, 8), 130, 80, 70, 4, date(2026, 1, 2), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 2, 8, 2), 130, 80, 70, 4, date(2026, 1, 2), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 2, 9), 160, 95, 70, 5, date(2026, 1, 2), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 4, 1), 125, 75, 65, 6, date(2026, 1, 3), "evening", "completed", True),
+        )
+        selected = [reading.timestamp for index, reading in enumerate(readings) if index != 5]
+        assessment = build_assessment(date(2026, 1, 1), date(2026, 1, 3), readings, selected)
+        daily = assessment_chart_data(assessment, assessment.start, assessment.end)
+        sessions = assessment_chart_data(assessment, assessment.start, assessment.end, session_averages=True)
+        self.assertEqual(
+            [(p.timestamp, p.systolic, p.diastolic, p.reading_count) for p in daily.pressure],
+            [(datetime(2026, 1, 1, 12), 140, 86, 5), (datetime(2026, 1, 2, 12), 140, 85, 3),
+             (datetime(2026, 1, 3, 12), 125, 75, 1)],
+        )
+        self.assertEqual([point.bpm for point in daily.pulse], [74, 70, 65])
+        self.assertEqual(
+            [(p.timestamp, p.systolic, p.diastolic, p.reading_count) for p in sessions.pressure],
+            [(datetime(2026, 1, 1, 6), 130, 85, 2), (datetime(2026, 1, 1, 18), 180, 100, 1),
+             (datetime(2026, 1, 2, 6), 140, 85, 3), (datetime(2026, 1, 3, 18), 125, 75, 1)],
+        )
+        self.assertEqual(assessment.average, (136, 83))
+
+    def test_assessment_session_chart_shows_each_slot_and_breaks_missing_gaps(self):
+        self.populate()
+        data = load_report_data(self.database, OPTIONS)
+        readings = (
+            AssessmentReading(datetime(2026, 1, 1, 8), 120, 80, 60, 1, date(2026, 1, 1), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 1, 20), 130, 85, 65, 2, date(2026, 1, 1), "evening", "completed"),
+            AssessmentReading(datetime(2026, 1, 2, 8), 140, 90, 70, 3, date(2026, 1, 2), "morning", "completed"),
+            AssessmentReading(datetime(2026, 1, 3, 20), 135, 85, 75, 4, date(2026, 1, 3), "evening", "completed"),
+        )
+        assessment = build_assessment(date(2026, 1, 1), date(2026, 1, 3), readings,
+                                      [reading.timestamp for reading in readings])
+        chart = AssessmentChart(
+            data, assessment_chart_data(assessment, assessment.start, assessment.end, session_averages=True),
+            session_averages=True,
+        )
+        register_report_fonts()
+        chart.canv = MagicMock()
+        labels, lines = [], []
+        original_text, original_line = PDFChartCanvas.create_text, PDFChartCanvas.create_line
+
+        def capture_text(canvas, x, y, **kwargs):
+            if kwargs.get("tags") == "x-axis-tick":
+                labels.append(kwargs["text"])
+            return original_text(canvas, x, y, **kwargs)
+
+        def capture_line(canvas, *coordinates, **kwargs):
+            if kwargs.get("tags") == "pulse-line":
+                lines.append(coordinates)
+            return original_line(canvas, *coordinates, **kwargs)
+
+        with patch.object(PDFChartCanvas, "create_text", capture_text), \
+             patch.object(PDFChartCanvas, "create_line", capture_line):
+            chart.draw()
+        self.assertEqual(labels, ["AM", "PM", "01/01", "AM", "PM", "02/01", "AM", "PM", "03/01"])
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(len(lines[0]), 6)
+
+    def test_assessment_charts_paginate_long_period_without_losing_dates(self):
+        self.populate()
+        options = replace(OPTIONS, end=date(2026, 1, 8))
+        readings = load_assessment_readings(self.database, options.start, options.end)
+        assessment = build_assessment(options.start, options.end, readings, [r.timestamp for r in readings])
+        data = load_report_data(self.database, replace(options, assessment=assessment),
+                                require_targets=False, assessment_tracking=True)
+        output = Path(self.folder.name) / "assessment-eight-days.pdf"
+        charts = []
+        original_draw = AssessmentChart.draw
+
+        def capture_chart(chart):
+            charts.append((chart.canv.getPageNumber(), chart.session_averages,
+                           chart.chart_data.start, chart.chart_data.end))
+            original_draw(chart)
+
+        with patch.object(AssessmentChart, "draw", capture_chart):
+            build_assessment_report_pdf(data, output)
+        self.assertEqual([(session, start, end) for _, session, start, end in charts], [
+            (False, date(2026, 1, 1), date(2026, 1, 7)),
+            (False, date(2026, 1, 8), date(2026, 1, 8)),
+            (True, date(2026, 1, 1), date(2026, 1, 7)),
+            (True, date(2026, 1, 8), date(2026, 1, 8)),
+        ])
+        dimensions = [
+            (float(width), float(height))
+            for width, height in re.findall(rb"/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]", output.read_bytes())
+        ]
+        self.assertEqual([page for page, *_ in charts], list(range(charts[0][0], charts[0][0] + 4)))
+        self.assertTrue(all(dimensions[page - 1][0] > dimensions[page - 1][1] for page, *_ in charts))
+        self.assertLess(dimensions[0][0], dimensions[0][1])
+        self.assertLess(dimensions[-1][0], dimensions[-1][1])
 
     def test_patient_and_gp_details_are_read_from_one_snapshot(self):
         self.populate()

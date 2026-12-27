@@ -425,7 +425,7 @@ def _draw_pulse_markers(canvas, points, left, right, pulse_color):
 
 def draw_dashboard_chart(
     canvas, width, height, data, palette, distinguish=False, dyslexia=False,
-    targets=None, empty_message="No readings in this range",
+    targets=None, empty_message="No readings in this range", *, session_averages=False,
 ):
     """Draw the dashboard's combined pressure and pulse chart."""
     canvas.configure(background=DYSLEXIA_BACKGROUND if dyslexia else "white")
@@ -523,7 +523,20 @@ def draw_dashboard_chart(
                            tags=("chart-legend", "target-legend") if label.endswith(" reference") else "chart-legend")
 
     days = (data.end - data.start).days + 1
-    if data.daily_averages and days <= 7:
+    if session_averages:
+        for ordinal in range(data.start.toordinal(), data.end.toordinal() + 1):
+            day = date.fromordinal(ordinal)
+            for hour, label in ((6, "AM"), (18, "PM")):
+                canvas.create_text(
+                    x_position(datetime.combine(day, time(hour))), bottom + 8,
+                    text=label, anchor="n", fill=text_color, tags="x-axis-tick",
+                )
+            canvas.create_text(
+                x_position(datetime.combine(day, time(12))), bottom + 21,
+                text=day.strftime("%d/%m"), anchor="n", fill=text_color, tags="x-axis-tick",
+            )
+        ticks = ()
+    elif data.daily_averages and days <= 7:
         counts = {point.timestamp.date(): point.reading_count for point in data.pressure}
         ticks = tuple(
             (datetime.combine(day, time(12)), f"{day:%a} {day.day} {day:%b}\n"
@@ -546,9 +559,12 @@ def draw_dashboard_chart(
     segments = [[]]
     previous = None
     for point in dot_pulse:
-        if (data.daily_averages and previous is not None
-                and (point.timestamp.date() - previous.date()).days > 1):
-            segments.append([])
+        if data.daily_averages and previous is not None:
+            gap = (point.timestamp - previous).total_seconds() > 12 * 60 * 60 if session_averages else (
+                (point.timestamp.date() - previous.date()).days > 1
+            )
+            if gap:
+                segments.append([])
         segments[-1].append((x_position(point.timestamp), y_position(point.bpm, pulse_ticks)))
         previous = point.timestamp
     for segment in segments:
@@ -563,8 +579,9 @@ def draw_dashboard_chart(
         canvas.create_line(x, systolic_y, x, diastolic_y, fill=systolic_color, width=2, tags="pressure-pair")
         if data.daily_averages:
             count = pressure.reading_count
+            average_name = "Session" if session_averages else "Daily"
             description = (f"Date: {format_custom_date(pressure.first_date)}\n"
-                           f"Daily average ({count} {'reading' if count == 1 else 'readings'})")
+                           f"{average_name} average ({count} {'reading' if count == 1 else 'readings'})")
             point_tag = "daily-point"
         else:
             description = (f"Date: {format_custom_date(pressure.timestamp.date())}\n"
@@ -582,7 +599,7 @@ def draw_dashboard_chart(
             marker = shape(x - 4, y - 4, x + 4, y + 4, fill=color,
                            outline=color, width=2, tags=(f"{name}-series", point_tag))
             details[marker] = description
-        if data.daily_averages and days <= 7 and right - left >= days * 65:
+        if data.daily_averages and not session_averages and days <= 7 and right - left >= days * 65:
             for value, y, color, anchor in (
                 (pressure.systolic, systolic_y, systolic_color, "s"),
                 (pressure.diastolic, diastolic_y, diastolic_color, "n"),

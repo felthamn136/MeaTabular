@@ -511,6 +511,8 @@ class HelpViewTests(unittest.TestCase):
         self.assertIn("preview assessment report", statistics)
         self.assertIn("save reviewed report", statistics)
         self.assertIn("including those not selected", statistics)
+        self.assertIn("two charts show daily averages and separate morning and evening averages", statistics)
+        self.assertIn("automatic overnight readings use their tracking day", statistics)
         self.assertIn("assessment report can be previewed without them", troubleshooting)
         self.assertIn("statistics is optional", report)
         self.assertIn("generate full gp report", report)

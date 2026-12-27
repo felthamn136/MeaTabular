@@ -292,12 +292,18 @@ diagnosis or a claim of NICE compliance; review it with a clinician.
 
 The assessment is held in memory and does not alter readings or assignments.
 Select **Preview assessment report** to generate a separate, branded PDF with
-the reviewed average, daily session summary, chart, review notes and all loaded
-readings, including those not selected. The chart shows selected readings,
-including day 1, using measurement dates for overnight readings. The medication
-register and patient-reported medication events within the assessment period
-appear when available. The chart labels and marks saved agreed systolic and
-diastolic values as dashed reference lines. If no agreed values are saved, enter
+the reviewed average, daily session summary, charts, review notes and all loaded
+readings, including those not selected. Two charts show daily averages and
+separate morning and evening averages, with up to seven monitoring days per
+page. Daily averages include all selected readings; AM/PM averages combine
+selected readings from matching sessions for that period, weighting each
+reading equally. Gaps mean no selected readings for that day or session.
+Automatic overnight readings
+use their wake-based tracking day. Day 1 is shown in both charts but remains
+excluded from the assessment average. The medication register and
+patient-reported medication events within the assessment period appear when
+available. The charts mark saved agreed systolic and diastolic values as dashed
+reference lines. If no agreed values are saved, enter
 them in Settings and generate a new preview to show the lines. Review the preview
 and use **Save reviewed report** to save
 that exact snapshot. If readings or sessions change before preview, reload and

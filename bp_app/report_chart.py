@@ -205,6 +205,23 @@ class ReadingChart(Flowable):
         )
 
 
+class AssessmentChart(ReadingChart):
+    def __init__(self, data, chart_data, *, session_averages=False):
+        super().__init__(data)
+        self.chart_data = chart_data
+        self.session_averages = session_averages
+
+    def draw(self):
+        options = self.data.options
+        adapter = PDFChartCanvas(self.canv, self.width, self.height, self.font, self.font_size)
+        palette = DASHBOARD_NORMAL_PALETTE if options.palette == "Normal Vision" else CHART_PALETTES[options.palette]
+        draw_dashboard_chart(
+            adapter, self.width, self.height, self.chart_data, palette,
+            options.palette in ("Protanopia", "Deuteranopia", "Tritanopia"), options.palette == "Dyslexia",
+            self.data.targets, session_averages=self.session_averages,
+        )
+
+
 class PDFStatisticsCanvas(PDFChartCanvas, StatisticsChartRenderer):
     def __init__(self, canvas, width, height, font, font_size, readings):
         super().__init__(canvas, width, height, font, font_size)
