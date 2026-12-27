@@ -68,7 +68,7 @@ class ReportDialog(tk.Toplevel):
             content,
             text=f"Dashboard chart settings: {chart_display}; {palette}; "
                  f"{'daily averages' if daily_averages else 'individual readings'}; "
-                 f"personal ranges {'shown' if show_ranges else 'hidden'}.\n"
+                 f"reference lines {'shown' if show_ranges else 'hidden'}.\n"
                  "The 30-day preset always shows daily averages. Maximum period: one year.",
             wraplength=500, justify="left",
         ).pack(anchor="w", pady=(0, 8))
@@ -109,8 +109,11 @@ class ReportDialog(tk.Toplevel):
         ttk.Label(content, textvariable=self.status, wraplength=500).pack(anchor="w", pady=(12, 0))
         actions = ttk.Frame(content)
         actions.pack(fill="x", pady=(14, 0))
-        ttk.Button(actions, text="Preview PDF", command=self.preview).pack(side="left", padx=(0, 8))
-        self.save_button = ttk.Button(actions, text="Save reviewed PDF", state="disabled", command=self.save)
+        ttk.Button(actions, text="Preview PDF", command=self.preview, style="DashboardPrimary.TButton").pack(
+            side="left", padx=(0, 8))
+        self.save_button = ttk.Button(
+            actions, text="Save reviewed PDF", state="disabled", command=self.save,
+            style="DashboardPrimary.TButton")
         self.save_button.pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Close", command=self.close).pack(side="left")
         for variable in (

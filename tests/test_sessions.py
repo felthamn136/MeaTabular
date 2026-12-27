@@ -340,6 +340,50 @@ class SessionDatabaseTests(unittest.TestCase):
                 validate_current_database(database)
             self.assertEqual(len(load_archive(database)), 1)
 
+    def test_altered_safety_definitions_are_rejected_for_startup_and_backup(self):
+        definitions = (
+            ("view", "active_readings", "CREATE VIEW active_readings AS SELECT * FROM readings"),
+            ("view", "active_sessions", "CREATE VIEW active_sessions AS SELECT * FROM sessions"),
+            ("trigger", "deleted_readings_revision_insert",
+             "CREATE TRIGGER deleted_readings_revision_insert AFTER INSERT ON deleted_readings BEGIN SELECT 1; END"),
+            ("trigger", "measurement_notes_no_replace",
+             "CREATE TRIGGER measurement_notes_no_replace BEFORE INSERT ON measurement_notes BEGIN SELECT 1; END"),
+        )
+        for kind, name, replacement in definitions:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                database = Path(folder) / "readings.sqlite3"
+                backup = Path(folder) / "backup.sqlite3"
+                archive_readings(database, [FIRST])
+                with closing(connect_database(database)) as connection, connection:
+                    connection.execute(f"DROP {kind.upper()} {name}")
+                    connection.execute(replacement)
+                with self.assertRaisesRegex(sqlite3.DatabaseError, name):
+                    validate_current_database(database)
+                with self.assertRaisesRegex(sqlite3.DatabaseError, name):
+                    create_user_backup(database, backup)
+                self.assertFalse(backup.exists())
+                with closing(connect_database(database, read_only=True)) as connection:
+                    self.assertEqual(connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 1)
+
+    def test_altered_safety_definition_blocks_migration_without_changing_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "readings.sqlite3"
+            archive_readings(database, [FIRST])
+            with closing(connect_database(database)) as connection, connection:
+                connection.execute("DROP TABLE agreed_targets")
+                connection.execute("PRAGMA user_version = 13")
+                connection.execute("DROP VIEW active_readings")
+                connection.execute("CREATE VIEW active_readings AS SELECT * FROM readings")
+            with self.assertRaisesRegex(sqlite3.DatabaseError, "active_readings"):
+                initialize_database(database)
+            with closing(connect_database(database, read_only=True)) as connection:
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 13)
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM readings").fetchone()[0], 1)
+                self.assertIsNone(connection.execute(
+                    "SELECT name FROM sqlite_master WHERE name = 'agreed_targets'"
+                ).fetchone())
+            self.assertEqual(list(Path(folder).glob("readings.pre-agreed-targets-*.sqlite3")), [])
+
     def test_v1_migration_adds_stable_reading_ids_and_preserves_sessions(self):
         with tempfile.TemporaryDirectory() as folder:
             database = Path(folder) / "readings.sqlite3"

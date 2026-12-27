@@ -467,7 +467,8 @@ class PrintPreviewDialog(tk.Toplevel):
         actions.grid(row=3, column=0, columnspan=4, sticky="e", pady=(8, 0))
         self.cancel_button = ttk.Button(actions, text="Cancel", command=self.destroy)
         self.cancel_button.pack(side="left", padx=(0, 5))
-        self.print_button = ttk.Button(actions, text="Print...", command=self.confirm)
+        self.print_button = ttk.Button(
+            actions, text="Print...", command=self.confirm, style="DashboardPrimary.TButton")
         self.print_button.pack(side="left")
 
         self.view = HelpView(self, owner.guide_path, allow_print=False)

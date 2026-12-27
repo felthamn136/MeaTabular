@@ -110,9 +110,12 @@ class CSVImportDialog(tk.Toplevel):
 
         actions = ttk.Frame(content)
         actions.pack(fill="x", pady=(12, 0))
-        self.preview_button = ttk.Button(actions, text="Preview", command=self.preview)
+        self.preview_button = ttk.Button(
+            actions, text="Preview", command=self.preview, style="DashboardPrimary.TButton")
         self.preview_button.pack(side="left", padx=(0, 8))
-        self.import_button = ttk.Button(actions, text="Import measurements", command=self.import_rows, state="disabled")
+        self.import_button = ttk.Button(
+            actions, text="Import measurements", command=self.import_rows, state="disabled",
+            style="DashboardPrimary.TButton")
         self.import_button.pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Close", command=self.close).pack(side="left")
         self.protocol("WM_DELETE_WINDOW", self.close)

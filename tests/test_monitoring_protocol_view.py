@@ -10,7 +10,12 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from bp_app.display import ReadingDisplay
-from bp_app.monitoring_protocol_view import MonitoringProtocolDialog, installed_voices
+from bp_app.monitoring_protocol_view import (
+    MonitoringProtocolDialog,
+    discover_windows_voices,
+    installed_modern_voices,
+    installed_voices,
+)
 
 
 class MonitoringProtocolTests(unittest.TestCase):
@@ -268,6 +273,43 @@ class MonitoringProtocolTests(unittest.TestCase):
         self.assertIn("No Windows voice labelled male", dialog.voice_status.get())
         self.assertEqual(str(dialog.voice_picker.cget("state")), "readonly")
 
+    def test_modern_voice_can_be_selected_alongside_desktop_and_default(self):
+        dialog = self.dialog
+        dialog.speech_enabled.set(True)
+        dialog.voice_results.put(([
+            {"name": "Hazel", "gender": "Female", "engine": "desktop"},
+            {"name": "George", "gender": "Male", "language": "en-GB",
+             "id": "voice'identifier", "engine": "modern"},
+        ], None))
+        dialog.receive_voices()
+        self.assertEqual(dialog.voice_choice.get(), "Windows default")
+        self.assertIn("Hazel (Female)", dialog.voice_picker.cget("values"))
+        label = "George (Male, en-GB, Windows modern)"
+        self.assertIn(label, dialog.voice_picker.cget("values"))
+        self.assertEqual(dialog.voice_status.get(), "")
+        dialog.voice_choice.set(label)
+        process = Mock()
+        process.poll.return_value = None
+        with patch("bp_app.monitoring_protocol_view.subprocess.Popen", return_value=process) as launch:
+            self.assertTrue(dialog.speak("Don't move."))
+        script = base64.b64decode(launch.call_args.args[0][-1]).decode("utf-16le")
+        self.assertIn("$_.Id -eq 'voice''identifier'", script)
+        self.assertIn("$voice.SynthesizeTextToStreamAsync('Don''t move.')", script)
+        self.assertIn("$player.PlaySync()", script)
+        dialog.stop_speech()
+
+    def test_partial_voice_discovery_keeps_available_choices_and_reports_error(self):
+        dialog = self.dialog
+        dialog.speech_enabled.set(True)
+        dialog.voice_results.put(([
+            {"name": "Hazel", "gender": "Female", "engine": "desktop"},
+        ], "Modern voices: unavailable"))
+        dialog.receive_voices()
+        self.assertIn("Hazel (Female)", dialog.voice_picker.cget("values"))
+        self.assertEqual(str(dialog.voice_picker.cget("state")), "readonly")
+        self.assertIn("Modern voices: unavailable", dialog.voice_status.get())
+        self.assertNotIn("No Windows voice labelled male", dialog.voice_status.get())
+
     def test_installed_voices_are_discovered_without_requiring_a_gender(self):
         voices = [{"name": "Test Voice", "gender": "Male"}, {"name": "Other", "gender": "NotSet"}]
         result = Mock(returncode=0, stdout=json.dumps(voices))
@@ -278,6 +320,37 @@ class MonitoringProtocolTests(unittest.TestCase):
         with patch("bp_app.monitoring_protocol_view.subprocess.run", return_value=result):
             with self.assertRaisesRegex(RuntimeError, "No speech service"):
                 installed_voices()
+
+    def test_discovery_keeps_the_other_engine_when_one_fails(self):
+        desktop = [{"name": "Hazel", "gender": "Female"}]
+        modern = [{"name": "George", "gender": "Male", "language": "en-GB", "id": "george"}]
+        with (
+            patch("bp_app.monitoring_protocol_view.installed_voices", return_value=desktop),
+            patch("bp_app.monitoring_protocol_view.installed_modern_voices", return_value=modern),
+        ):
+            voices, error = discover_windows_voices()
+        self.assertEqual([voice["engine"] for voice in voices], ["desktop", "modern"])
+        self.assertIsNone(error)
+
+        for failing in ("installed_voices", "installed_modern_voices"):
+            with self.subTest(failing=failing):
+                with (
+                    patch("bp_app.monitoring_protocol_view.installed_voices", return_value=desktop) as old,
+                    patch("bp_app.monitoring_protocol_view.installed_modern_voices", return_value=modern) as new,
+                ):
+                    (old if failing == "installed_voices" else new).side_effect = RuntimeError("unavailable")
+                    voices, error = discover_windows_voices()
+                self.assertEqual(len(voices), 1)
+                self.assertEqual(voices[0]["engine"], "modern" if failing == "installed_voices" else "desktop")
+                self.assertIn("unavailable", error)
+
+    def test_modern_voice_discovery_rejects_missing_identifiers(self):
+        result = Mock(returncode=0, stdout=json.dumps([{
+            "name": "George", "gender": "Male", "language": "en-GB",
+        }]))
+        with patch("bp_app.monitoring_protocol_view.subprocess.run", return_value=result):
+            with self.assertRaisesRegex(ValueError, "invalid voice list"):
+                installed_modern_voices()
 
     def test_reading_prompts_use_voice_without_chime_at_both_readings(self):
         dialog = self.dialog

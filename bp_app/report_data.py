@@ -137,10 +137,10 @@ def load_report_data(database, options: ReportOptions):
         if gp is not None:
             validate_gp_details(gp)
         target_row = connection.execute(
-            "SELECT systolic_lower, systolic_upper, diastolic_lower, diastolic_upper FROM personal_targets WHERE id = 1"
+            "SELECT systolic, diastolic FROM agreed_targets WHERE id = 1"
         ).fetchone()
         if target_row is None:
-            raise ValueError("Save your systolic and diastolic ranges in Settings before generating a report.")
+            raise ValueError("Save your agreed systolic and diastolic values in Settings before generating a report.")
         targets = Targets(*target_row)
         validate_targets(targets)
 
@@ -151,14 +151,14 @@ def load_report_data(database, options: ReportOptions):
                        CASE WHEN m.reading_id IS NOT NULL THEN 1 ELSE 0 END,
                        CASE WHEN i.reading_id IS NOT NULL THEN 1 ELSE 0 END,
                        COALESCE(i.movement_recorded, 1), COALESCE(i.heartbeat_recorded, 1)
-                FROM readings r LEFT JOIN session_readings sr ON sr.reading_id = r.reading_id
+                FROM active_readings r LEFT JOIN session_readings sr ON sr.reading_id = r.reading_id
                 LEFT JOIN manual_readings m ON m.reading_id = r.reading_id
                 LEFT JOIN imported_readings i ON i.reading_id = r.reading_id
                 {note_join} ORDER BY r.datetime, r.reading_id"""
         ).fetchall()
         session_rows = connection.execute(
             """SELECT s.session_id, s.session_date, s.period, s.status, a.session_id IS NOT NULL, a.wake_time
-               FROM sessions s LEFT JOIN automatic_sessions a ON a.session_id = s.session_id
+               FROM active_sessions s LEFT JOIN automatic_sessions a ON a.session_id = s.session_id
                ORDER BY s.session_date, s.session_id"""
         ).fetchall()
         medication_rows = ()

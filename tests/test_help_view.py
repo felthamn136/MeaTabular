@@ -324,6 +324,7 @@ class HelpViewTests(unittest.TestCase):
         ):
             view.print_button.invoke()
             preview = view.preview_dialog
+            self.assertEqual(preview.print_button.cget("style"), "DashboardPrimary.TButton")
             self.assertEqual(preview.view.page_number, 14)
             self.assertEqual((preview.first_page.get(), preview.last_page.get()), ("14", "14"))
             preview.print_button.invoke()

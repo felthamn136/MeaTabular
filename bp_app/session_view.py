@@ -95,7 +95,8 @@ class MeasurementSessions(ttk.Frame):
                                         style="Dashboard.TButton")
         self.finish_button = ttk.Button(actions, text="Finish Selected", command=lambda: self.change_status("completed"),
                                         style="Dashboard.TButton")
-        self.delete_button = ttk.Button(actions, text="Delete Selected", command=self.delete, style="Dashboard.TButton")
+        self.delete_button = ttk.Button(
+            actions, text="Delete Selected", command=self.delete, style="DashboardPrimary.TButton")
         for button in (self.resume_button, self.finish_button, self.delete_button,
                        ttk.Button(actions, text="Refresh Sessions", command=self.refresh, style="Dashboard.TButton")):
             actions.add(button)
@@ -225,6 +226,7 @@ class MeasurementSessions(ttk.Frame):
         self.selection_text.set(
             f"Selected: #{session.session_id} - {session.session_date} {session.period.title()} "
             f"({'In progress' if session.status == 'in_progress' else 'Completed'})"
+            f" | {session_result(session)}"
             + (f" | {session.timing}" if session.timing else "")
             if session else "No session selected."
         )

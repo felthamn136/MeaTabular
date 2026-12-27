@@ -5,7 +5,7 @@ import uuid
 from contextlib import closing
 
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 14
 APPLICATION_ID = 0x4D425031
 READING_COLUMNS = (
     ("datetime", "TEXT", 1, 1),
@@ -155,6 +155,44 @@ def backup_v11_database(connection, path):
     return backup_database(connection, path, "pre-auto-sessions")
 
 
+def backup_v12_database(connection, path):
+    return backup_database(connection, path, "pre-deleted-readings")
+
+
+def backup_v13_database(connection, path):
+    return backup_database(connection, path, "pre-agreed-targets")
+
+
+def _expected_safety_definitions(version):
+    with closing(sqlite3.connect(":memory:")) as connection:
+        connection.execute(
+            """CREATE TABLE readings (
+                reading_id INTEGER PRIMARY KEY, datetime TEXT, sys INTEGER, dia INTEGER,
+                bpm INTEGER, mov INTEGER, ihb INTEGER
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE sessions (
+                session_id INTEGER PRIMARY KEY, session_date TEXT, period TEXT, created_utc TEXT
+            )"""
+        )
+        connection.execute("CREATE TABLE session_readings (reading_id INTEGER PRIMARY KEY, session_id INTEGER)")
+        migrations = (
+            migrate_v2_to_v3, migrate_v3_to_v4, migrate_v4_to_v5, migrate_v5_to_v6,
+            migrate_v6_to_v7, migrate_v7_to_v8, migrate_v8_to_v9, migrate_v9_to_v10,
+            migrate_v10_to_v11, migrate_v11_to_v12, migrate_v12_to_v13, migrate_v13_to_v14,
+        )
+        if not 2 <= version <= len(migrations) + 2:
+            raise sqlite3.DatabaseError(f"No safety definitions are available for database version {version}.")
+        for migrate in migrations[:version - 2]:
+            migrate(connection)
+        return {
+            (kind, name): sql for kind, name, sql in connection.execute(
+                "SELECT type, name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')"
+            )
+        }
+
+
 def validate_session_schema(connection, version):
     tables = {
         row[0] for row in connection.execute(
@@ -178,6 +216,10 @@ def validate_session_schema(connection, version):
         expected_tables.add("imported_readings")
     if version >= 12:
         expected_tables.update(("automatic_session_settings", "automatic_sessions"))
+    if version >= 13:
+        expected_tables.add("deleted_readings")
+    if version >= 14:
+        expected_tables.add("agreed_targets")
     if tables != expected_tables:
         raise sqlite3.DatabaseError(f"Unrecognized version-{version} database schema; migration was not attempted.")
     expected = {
@@ -280,6 +322,19 @@ def validate_session_schema(connection, version):
             ("wake_time", "TEXT", 1, 0),
             ("bed_time", "TEXT", 1, 0),
         )
+    if version >= 13:
+        expected["deleted_readings"] = (
+            ("reading_id", "INTEGER", 0, 1),
+            ("deleted_utc", "TEXT", 1, 0),
+        )
+    if version >= 14:
+        expected["agreed_targets"] = (
+            ("id", "INTEGER", 0, 1),
+            ("systolic", "INTEGER", 1, 0),
+            ("diastolic", "INTEGER", 1, 0),
+            ("revision", "TEXT", 1, 0),
+            ("updated_utc", "TEXT", 1, 0),
+        )
     for table, columns in expected.items():
         actual = tuple(
             (row[1], row[2].upper(), row[3], row[5])
@@ -291,6 +346,18 @@ def validate_session_schema(connection, version):
         raise sqlite3.DatabaseError("Database integrity check failed; migration was not attempted.")
     if connection.execute("PRAGMA foreign_key_check").fetchall():
         raise sqlite3.DatabaseError("Database foreign-key check failed; migration was not attempted.")
+    if version >= 3:
+        actual = {
+            (kind, name): sql for kind, name, sql in connection.execute(
+                "SELECT type, name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')"
+            )
+        }
+        for (kind, name), sql in _expected_safety_definitions(version).items():
+            if actual.get((kind, name)) != sql:
+                raise sqlite3.DatabaseError(
+                    f"Database safety {kind} is missing or has an unrecognized definition: {name}. "
+                    "Preserve the database and restore a verified backup or seek help."
+                )
 
 
 def validate_current_database(path):
@@ -299,23 +366,6 @@ def validate_current_database(path):
                 or connection.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID):
             raise sqlite3.DatabaseError("Unrecognized database version or application ID.")
         validate_session_schema(connection, SCHEMA_VERSION)
-        triggers = {
-            row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
-        }
-        required = {
-            "gp_details_guard", "measurement_notes_guard", "measurement_notes_no_replace",
-            "medication_events_update_guard", "medications_update_guard",
-            "note_audit_created", "note_audit_updated", "note_audit_deleted",
-            "note_audit_no_delete", "note_audit_no_replace", "note_audit_no_update",
-            "personal_details_guard", "personal_targets_guard", "sessions_update_guard",
-            *(f"session_readings_completed_{action}" for action in ("insert", "update", "delete")),
-            *(f"session_readings_revision_{action}" for action in ("insert", "update", "delete")),
-            *(f"medication_events_revision_{action}" for action in ("insert", "update", "delete")),
-        }
-        if missing := required - triggers:
-            raise sqlite3.DatabaseError(
-                "Database safety triggers are missing: " + ", ".join(sorted(missing))
-            )
         unique_timestamp = any(
             row[2] and not row[4] and tuple(
                 column[0] for column in connection.execute("SELECT name FROM pragma_index_info(?)", (row[1],))
@@ -333,6 +383,7 @@ def validate_current_database(path):
             "manual_readings": {("readings", "reading_id", "reading_id", "NO ACTION", "CASCADE")},
             "imported_readings": {("readings", "reading_id", "reading_id", "NO ACTION", "CASCADE")},
             "automatic_sessions": {("sessions", "session_id", "session_id", "NO ACTION", "CASCADE")},
+            "deleted_readings": {("readings", "reading_id", "reading_id", "NO ACTION", "RESTRICT")},
         }
         for table, expected in expected_foreign_keys.items():
             actual = {tuple(row[2:7]) for row in connection.execute(f"PRAGMA foreign_key_list({table})")}
@@ -642,6 +693,67 @@ def migrate_v11_to_v12(connection):
     )
 
 
+def migrate_v12_to_v13(connection):
+    connection.execute(
+        """CREATE TABLE deleted_readings (
+            reading_id INTEGER PRIMARY KEY REFERENCES readings(reading_id) ON DELETE RESTRICT,
+            deleted_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        )"""
+    )
+    connection.execute(
+        """CREATE VIEW active_readings AS
+           SELECT r.* FROM readings r
+           WHERE NOT EXISTS (SELECT 1 FROM deleted_readings d WHERE d.reading_id = r.reading_id)"""
+    )
+    connection.execute(
+        """CREATE VIEW active_sessions AS
+           SELECT s.* FROM sessions s
+           WHERE NOT EXISTS (SELECT 1 FROM session_readings sr WHERE sr.session_id = s.session_id)
+              OR EXISTS (SELECT 1 FROM session_readings sr JOIN active_readings r ON r.reading_id = sr.reading_id
+                         WHERE sr.session_id = s.session_id)"""
+    )
+    for action, reference in (("insert", "NEW"), ("delete", "OLD")):
+        connection.execute(
+            f"""CREATE TRIGGER deleted_readings_revision_{action} AFTER {action.upper()} ON deleted_readings
+                BEGIN
+                    UPDATE sessions SET revision = lower(hex(randomblob(16)))
+                    WHERE session_id = (SELECT session_id FROM session_readings
+                                        WHERE reading_id = {reference}.reading_id);
+                END"""
+        )
+    connection.execute(
+        """CREATE TRIGGER sessions_preserve_deleted_readings BEFORE DELETE ON sessions
+           WHEN EXISTS (SELECT 1 FROM session_readings sr
+                        JOIN deleted_readings d ON d.reading_id = sr.reading_id
+                        WHERE sr.session_id = OLD.session_id)
+           BEGIN SELECT RAISE(ABORT, 'Restore deleted readings before deleting this session'); END"""
+    )
+    for action in ("DELETE", "UPDATE"):
+        connection.execute(
+            f"""CREATE TRIGGER deleted_reading_assignment_{action.lower()} BEFORE {action} ON session_readings
+                WHEN EXISTS (SELECT 1 FROM deleted_readings WHERE reading_id = OLD.reading_id)
+                BEGIN SELECT RAISE(ABORT, 'Restore deleted readings before changing their session'); END"""
+        )
+
+
+def migrate_v13_to_v14(connection):
+    connection.execute(
+        """CREATE TABLE agreed_targets (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            systolic INTEGER NOT NULL CHECK (typeof(systolic) = 'integer' AND systolic > 0),
+            diastolic INTEGER NOT NULL CHECK (typeof(diastolic) = 'integer' AND diastolic > 0),
+            revision TEXT NOT NULL CHECK (length(revision) = 32 AND revision NOT GLOB '*[^0-9a-f]*'),
+            updated_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+            CHECK (systolic > diastolic)
+        )"""
+    )
+    connection.execute(
+        """CREATE TRIGGER agreed_targets_guard BEFORE UPDATE ON agreed_targets
+           WHEN NEW.id != OLD.id OR NEW.revision = OLD.revision
+           BEGIN SELECT RAISE(ABORT, 'Invalid target update'); END"""
+    )
+
+
 def initialize_database(path):
     database_available(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -670,7 +782,7 @@ def initialize_database(path):
                 if application_id != APPLICATION_ID:
                     raise sqlite3.DatabaseError("Unrecognized database application ID.")
                 return
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13):
                 raise sqlite3.DatabaseError(f"Unsupported database schema version {version}.")
             if (version == 0 and application_id != 0) or (version != 0 and application_id != APPLICATION_ID):
                 raise sqlite3.DatabaseError("Unrecognized database application ID.")
@@ -734,8 +846,12 @@ def initialize_database(path):
                         backup_v9_database(source, path)
                     elif version == 10:
                         backup_v10_database(source, path)
-                    else:
+                    elif version == 11:
                         backup_v11_database(source, path)
+                    elif version == 12:
+                        backup_v12_database(source, path)
+                    else:
+                        backup_v13_database(source, path)
             if version < 2:
                 migrate_v1_to_v2(connection)
             if version < 3:
@@ -756,5 +872,9 @@ def initialize_database(path):
                 migrate_v9_to_v10(connection)
             if version < 11:
                 migrate_v10_to_v11(connection)
-            migrate_v11_to_v12(connection)
+            if version < 12:
+                migrate_v11_to_v12(connection)
+            if version < 13:
+                migrate_v12_to_v13(connection)
+            migrate_v13_to_v14(connection)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")

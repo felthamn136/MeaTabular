@@ -31,7 +31,7 @@ def load_note(database: Path, timestamp: str) -> NoteSnapshot:
     with closing(connect_database(database, read_only=True)) as connection:
         row = connection.execute(
             """SELECT r.reading_id, n.note_text, n.revision
-               FROM readings AS r LEFT JOIN measurement_notes AS n ON n.reading_id = r.reading_id
+               FROM active_readings AS r LEFT JOIN measurement_notes AS n ON n.reading_id = r.reading_id
                WHERE r.datetime = ?""",
             (timestamp,),
         ).fetchone()
@@ -51,16 +51,18 @@ def save_note(database: Path, snapshot: NoteSnapshot, text: str) -> NoteSnapshot
                 cursor = connection.execute(
                     """INSERT INTO measurement_notes (reading_id, note_text, revision)
                        SELECT ?, ?, ?
-                       WHERE NOT EXISTS (SELECT 1 FROM measurement_notes WHERE reading_id = ?)""",
-                    (snapshot.reading_id, text, revision, snapshot.reading_id),
+                       WHERE NOT EXISTS (SELECT 1 FROM measurement_notes WHERE reading_id = ?)
+                         AND EXISTS (SELECT 1 FROM active_readings WHERE reading_id = ?)""",
+                    (snapshot.reading_id, text, revision, snapshot.reading_id, snapshot.reading_id),
                 )
             else:
                 cursor = connection.execute(
                     """UPDATE measurement_notes
                        SET note_text = ?, revision = ?,
                            updated_utc = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                       WHERE reading_id = ? AND revision = ?""",
-                    (text, revision, snapshot.reading_id, snapshot.revision),
+                       WHERE reading_id = ? AND revision = ?
+                         AND EXISTS (SELECT 1 FROM active_readings WHERE reading_id = ?)""",
+                    (text, revision, snapshot.reading_id, snapshot.revision, snapshot.reading_id),
                 )
             if cursor.rowcount != 1:
                 raise NoteConflictError("This note changed in another window. Your unsaved text has been kept.")
@@ -74,8 +76,9 @@ def delete_note(database: Path, snapshot: NoteSnapshot) -> NoteSnapshot:
     with closing(connect_database(database)) as connection:
         with connection:
             cursor = connection.execute(
-                "DELETE FROM measurement_notes WHERE reading_id = ? AND revision = ?",
-                (snapshot.reading_id, snapshot.revision),
+                """DELETE FROM measurement_notes WHERE reading_id = ? AND revision = ?
+                   AND EXISTS (SELECT 1 FROM active_readings WHERE reading_id = ?)""",
+                (snapshot.reading_id, snapshot.revision, snapshot.reading_id),
             )
             if cursor.rowcount != 1:
                 raise NoteConflictError("This note changed in another window. Your unsaved text has been kept.")

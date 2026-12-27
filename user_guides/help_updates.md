@@ -22,9 +22,9 @@ Statistics: Review descriptive figures for the History date range.
 
 Medication Register: Maintain patient-entered medication information and events.
 
-Settings: Save personal details, GP details, ranges and appearance.
+Settings: Save personal details, GP details, agreed values and appearance.
 
-Device Setup: Choose a supported model, find a nearby device and transfer readings.
+Device Setup: Choose a monitor, transfer readings and configure Bluetooth session assignment.
 
 About: View the application version, purpose and development credit.
 
@@ -34,7 +34,9 @@ Select the question-mark Help button to open this guide.
 
 1. Open Settings and enter personal details if you intend to create a GP report. Check identification details carefully.
 
-2. Save the personal blood pressure ranges agreed with your clinician; there are no default ranges. These and valid personal details are required for a GP report.
+2. Save the systolic and diastolic values agreed with your clinician; there are no defaults. These and valid personal details are required for a GP report.
+
+Settings also offers age-based NICE treatment-monitoring guidance for adults. Enter an age and choose Show guidance. It is not a diagnosis or a personal target; ask your clinician about your own circumstances. It does not save the age or change agreed values, the chart reference lines or reports.
 
 3. If using a monitor, configure and, if needed, pair it in Device Setup as described in Section 7.
 
@@ -52,9 +54,9 @@ Personal records are stored locally in a SQLite database. The packaged beta uses
 
 ### 6.1 The main view
 
-The Dashboard opens with the last seven calendar days, daily averages and Normal Vision. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and personal ranges without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
+The Dashboard opens with the last seven calendar days, daily averages and Normal Vision. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and agreed values without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
 
-The left axis shows blood pressure in mmHg: each vertical pair joins a systolic and diastolic marker. The dashed pulse line uses the right-hand bpm axis. The axes adjust to the displayed values; shaded bands, when enabled, represent personal blood pressure ranges, not pulse ranges.
+The left axis shows blood pressure in mmHg: each vertical pair joins a systolic and diastolic marker. The dashed pulse line uses the right-hand bpm axis. The axes adjust to the displayed values; separate reference lines mark the agreed systolic and diastolic values.
 
 ### 6.2 Choosing a period
 
@@ -76,13 +78,13 @@ Display can show all individual measurements, morning-session readings or evenin
 
 ## Section 6: Understanding the Dashboard (continued)
 
-### 6.5 Accessibility and personal ranges
+### 6.5 Accessibility and reference lines
 
 Accessibility offers Normal Vision, Protanopia, Deuteranopia, Tritanopia and Dyslexia chart styles. Colour-blind options use differently shaped diastolic markers as well as colours. Dyslexia uses a cream background and darker text. Individual needs vary; these styles do not guarantee suitability for everyone.
 
-Show personal ranges displays the current saved systolic and diastolic ranges as separate shaded bands and boundaries. It is unavailable until ranges are saved in Settings. Current limits apply to the entire chart and are not a record of historical targets.
+Show reference lines marks the current agreed systolic and diastolic values using different colours and dash patterns, with a legend entry for each. It is unavailable until values are saved in Settings. Current values apply to the entire chart and are not a record of historical targets.
 
-Charts and statistics are descriptive. A point inside or outside a personal band is not a diagnosis or treatment recommendation. Follow advice agreed with your clinician.
+Charts and statistics are descriptive. The reference lines are not a diagnosis or treatment recommendation. Follow advice agreed with your clinician.
 
 ### 6.6 Dashboard shortcuts
 
@@ -144,6 +146,8 @@ For a synchronisation failure, choose Show technical details on the error window
 
 Every row must have a unique date and time. An invalid or conflicting row prevents the entire batch from being saved. Manual readings do not have device-recorded movement or heartbeat indicators; these are marked as not recorded.
 
+To remove a reading, select it in Measurement History and choose Delete selected reading. Confirm the reading and session impact. Recently Deleted lets you restore the reading, its note and original session assignment. If it was the last reading, its session returns when the reading is restored. Deleted readings remain recoverable and are not reimported from the monitor or CSV. Restore deleted readings before deleting their session. Previously exported reports do not change.
+
 ### 7.5 Import CSV
 
 1. Choose Import CSV, then Choose CSV. Select a comma-separated UTF-8 file with a header row.
@@ -168,7 +172,7 @@ A session groups readings for a morning or evening occasion. You can assign read
 
 ### 9.2 Optional Bluetooth assignment
 
-In Settings, enter usual wake and bed times in 24-hour HH:MM format and enable Automatically assign new Bluetooth readings. It is off until configured. Ensure the monitor clock is correct.
+In Device Setup, scroll to Bluetooth session assignment. Enter usual wake and bed times in 24-hour HH:MM format, enable Automatically assign new Bluetooth readings and choose Save. It is off until configured. Unsaved changes prompt before leaving or closing. Ensure the monitor clock is correct.
 
 New Bluetooth readings up to 30 minutes apart form a burst within a tracking day beginning at wake time. A burst beginning less than six hours after wake is labelled morning; otherwise it is evening. Historical readings transferred later use the settings in effect at transfer. Review the labels, especially after schedule or clock changes.
 
@@ -182,15 +186,15 @@ To change assignments in a completed session, first choose Resume Selected. Use 
 
 ### 9.4 Prompted BP Protocol
 
-The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues throughout and normally ends at 09:00. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement.
+The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues throughout and normally ends at 09:00. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement. Select Show NICE home monitoring guidance (NG136) to read the full guidance. Scroll the protocol window if needed; Start, Reset and Close remain below the scroll area.
 
 Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after completion. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
 
-Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed Windows voice; voices vary by computer. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
+Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
 
 # Page 18
 
-## Section 10: Statistics, Personal Ranges and Home Monitoring Assessment
+## Section 10: Statistics, Agreed Values and Home Monitoring Assessment
 
 ### 10.1 Descriptive statistics and snapshot
 
@@ -202,9 +206,9 @@ The Blood Pressure UK chart uses purple for both numbers below 90/60, green for 
 
 These are general visual guides, not diagnoses or personal targets. Follow your clinician's advice and seek medical advice for concerns or symptoms. Sources: Blood Pressure UK, What do the numbers mean?; NHS, High blood pressure.
 
-### 10.2 Personal ranges
+### 10.2 Agreed values
 
-In Settings, enter the four systolic and diastolic limits agreed with your clinician, then choose Save Ranges. Values must be positive whole numbers and each lower limit must not exceed its upper limit. There are no defaults. The chart and report use current saved ranges, not a history of earlier targets.
+In Settings, enter the systolic and diastolic values agreed with your clinician, then choose Save Values. Both must be positive whole numbers, with systolic greater than diastolic. Previous four-limit ranges are retained and shown, but not automatically converted. Enter agreed values before using the reference lines or generating a report. The chart and report use current values, not a history of earlier targets.
 
 ### 10.3 Home Monitoring Assessment
 
@@ -232,7 +236,7 @@ Choose Preview PDF and review the whole report, patient identity, period and sel
 
 ### 12.3 Chart and statistics
 
-One landscape page shows the Dashboard's combined blood pressure and pulse chart for the report period. It carries the Dashboard display filter, accessibility palette, daily-average setting and personal-range visibility. The 30-day preset always shows daily averages. The chart filter does not change the report summary or detailed history.
+One landscape page shows the Dashboard's combined blood pressure and pulse chart for the report period. It carries the Dashboard display filter, accessibility palette, daily-average setting and reference-line visibility. The 30-day preset always shows daily averages. The chart filter does not change the report summary or detailed history.
 
 Daily averages include each chart-filtered reading equally, including day 1, and are not session or assessment averages. The optional Statistics snapshot shows up to four latest individual readings in the report period, irrespective of the Dashboard session filter. Its colours and table are an informational visual guide, not a diagnosis.
 
@@ -290,7 +294,7 @@ For manual entry, check every required value and ensure each date and time is un
 
 ### 14.5 Assessment or report cannot be previewed
 
-Check saved required personal details and ranges, the selected report period and the one-year limit. An included assessment must fit within that period, including overnight measurement dates. If assessment data has changed, reload and review the selection. Changing a report option requires a fresh preview before saving. Read any error rather than assuming a PDF was saved.
+Check saved required personal details and agreed values, the selected report period and the one-year limit. An included assessment must fit within that period, including overnight measurement dates. If assessment data has changed, reload and review the selection. Changing a report option requires a fresh preview before saving. Read any error rather than assuming a PDF was saved.
 
 ### 14.6 No pink noise is heard
 

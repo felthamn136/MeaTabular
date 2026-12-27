@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .appearance import apply_current_appearance
+from .scrolling import bind_canvas_scrolling
 
 
 BREATHING_STAGES = (
@@ -39,6 +40,22 @@ def powershell_path():
     return Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 
 
+def _read_windows_voices(script, fields):
+    result = subprocess.run(
+        [str(powershell_path()), "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True, encoding="utf-8", timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Windows voice discovery failed (error {result.returncode}): {result.stderr.strip()}")
+    voices = json.loads(result.stdout)
+    if not isinstance(voices, list) or any(
+        not isinstance(voice, dict) or any(not isinstance(voice.get(field), str) for field in fields)
+        for voice in voices
+    ):
+        raise ValueError("Windows returned an invalid voice list")
+    return voices
+
+
 def installed_voices():
     script = (
         "$ErrorActionPreference = 'Stop'; "
@@ -49,19 +66,62 @@ def installed_voices():
         "ForEach-Object { @{name = $_.VoiceInfo.Name; gender = $_.VoiceInfo.Gender.ToString()} }); "
         "ConvertTo-Json -InputObject $items -Compress } finally { $voice.Dispose() }"
     )
-    result = subprocess.run(
-        [str(powershell_path()), "-NoProfile", "-NonInteractive", "-Command", script],
-        capture_output=True, encoding="utf-8", timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+    return _read_windows_voices(script, ("name", "gender"))
+
+
+def installed_modern_voices():
+    script = (
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, "
+        "Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]; "
+        "$items = @([Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | "
+        "ForEach-Object { @{name = $_.DisplayName; gender = $_.Gender.ToString(); "
+        "id = $_.Id; language = $_.Language} }); "
+        "ConvertTo-Json -InputObject $items -Compress"
     )
-    if result.returncode:
-        raise RuntimeError(f"Windows voice discovery failed (error {result.returncode}): {result.stderr.strip()}")
-    voices = json.loads(result.stdout)
-    if not isinstance(voices, list) or any(
-        not isinstance(voice, dict) or not isinstance(voice.get("name"), str)
-        or not isinstance(voice.get("gender"), str) for voice in voices
-    ):
-        raise ValueError("Windows returned an invalid voice list")
-    return voices
+    return _read_windows_voices(script, ("name", "gender", "id", "language"))
+
+
+def discover_windows_voices():
+    voices = []
+    errors = []
+    for engine, discover in (("desktop", installed_voices), ("modern", installed_modern_voices)):
+        try:
+            voices.extend({**voice, "engine": engine} for voice in discover())
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            errors.append(f"{engine.capitalize()} voices: {exc}")
+    return voices, "; ".join(errors) or None
+
+
+def modern_speech_script(voice_id, text):
+    voice_id = voice_id.replace("'", "''")
+    text = text.replace("'", "''")
+    return (
+        "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; "
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime; "
+        "$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, "
+        "Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]; "
+        "$null = [Windows.Media.SpeechSynthesis.SpeechSynthesisStream, "
+        "Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]; "
+        "$voice = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer; "
+        "try { $selected = @([Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | "
+        f"Where-Object {{ $_.Id -eq '{voice_id}' }}); "
+        "if ($selected.Count -ne 1) { throw 'Selected Windows voice is unavailable.' }; "
+        "$voice.Voice = $selected[0]; "
+        "$method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { "
+        "$_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and "
+        "$_.GetParameters().Count -eq 1 -and "
+        "$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1; "
+        "$task = $method.MakeGenericMethod([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])"
+        f".Invoke($null, @($voice.SynthesizeTextToStreamAsync('{text}'))); "
+        "$stream = $task.GetAwaiter().GetResult(); "
+        "try { $audio = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream); "
+        "try { $player = New-Object System.Media.SoundPlayer($audio); "
+        "try { $player.PlaySync() } finally { $player.Dispose() } "
+        "} finally { $audio.Dispose() } } finally { $stream.Dispose() } "
+        "} finally { $voice.Dispose() }"
+    )
 
 
 class MonitoringProtocolDialog(tk.Toplevel):
@@ -97,67 +157,114 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.breathing_count = tk.StringVar(master=self)
         self.speech_status = tk.StringVar(master=self)
 
-        content = ttk.Frame(self, padding=16)
+        content = ttk.Frame(self, padding=12)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="Prompted blood pressure monitoring protocol",
-                  font=("TkDefaultFont", 12, "bold")).pack(anchor="w")
-        ttk.Label(content, textvariable=self.clock_text,
-                  font=("TkDefaultFont", 48, "bold")).pack(pady=(10, 0))
-        ttk.Label(content, textvariable=self.phase_text, font=("TkDefaultFont", 11)).pack()
-        ttk.Label(content, textvariable=self.prompt_text, font=("TkDefaultFont", 15, "bold"),
-                  wraplength=620, justify="center").pack(pady=(12, 8))
-        self.breathing_card = tk.Frame(content, background="#d9eeec", padx=12, pady=8)
-        tk.Label(self.breathing_card, text="Breathing guidance", background="#d9eeec",
-                 foreground="#145a5a", font=("TkDefaultFont", 12, "bold")).pack()
-        tk.Label(self.breathing_card, textvariable=self.breathing_title, background="#d9eeec",
-                 foreground="#173238", font=("TkDefaultFont", 11, "bold")).pack()
-        tk.Label(self.breathing_card, textvariable=self.breathing_text, background="#d9eeec",
-                 foreground="#173238", wraplength=590, justify="center").pack(fill="x")
-        tk.Label(self.breathing_card, textvariable=self.breathing_count, background="#d9eeec",
-                 foreground="#145a5a", font=("TkDefaultFont", 22, "bold")).pack()
-        self.safety_label = ttk.Label(
-            content,
-            text="The app cannot detect when you take a reading. Ensure the actual readings are at least "
-                 "one minute apart; if you miss a prompt, restart or follow your clinician's advice.",
-            wraplength=620, justify="left",
-        )
-        self.safety_label.pack(anchor="w", pady=(0, 10))
-        options = ttk.Frame(content)
-        options.pack(anchor="center")
-        self.breathing_button = ttk.Checkbutton(
-            options, text="Breathing guidance", variable=self.breathing_enabled, command=self.toggle_breathing,
-        )
-        self.breathing_button.pack(side="left", padx=6)
-        self.noise_button = ttk.Checkbutton(
-            options, text="Pink noise", variable=self.noise_enabled, command=self.toggle_noise,
-        )
-        self.noise_button.pack(side="left", padx=6)
-        self.speech_button = ttk.Checkbutton(
-            content, text="Spoken guidance", variable=self.speech_enabled, command=self.toggle_speech,
-            state="disabled",
-        )
-        self.speech_button.pack(anchor="center")
-        voice_row = ttk.Frame(content)
-        voice_row.pack(anchor="center")
-        ttk.Label(voice_row, text="Voice:").pack(side="left", padx=(0, 5))
-        self.voice_picker = ttk.Combobox(
-            voice_row, textvariable=self.voice_choice, values=("Windows default",), state="disabled", width=30,
-        )
-        self.voice_picker.pack(side="left")
-        ttk.Label(content, textvariable=self.voice_status, wraplength=620, justify="center").pack(anchor="center")
-        ttk.Label(content, textvariable=self.speech_status, wraplength=620, justify="center").pack(
-            anchor="center", pady=(0, 8))
+        ttk.Label(content, text="Prompted BP Protocol", style="ProtocolHeading.TLabel").pack(anchor="w")
+        ttk.Label(content, text="A timer to support your home blood pressure routine.",
+                  style="ProtocolMuted.TLabel").pack(anchor="w", pady=(2, 8))
         buttons = ttk.Frame(content)
-        buttons.pack(anchor="center")
-        self.start_button = ttk.Button(buttons, text="Start", command=self.start)
-        self.start_button.pack(side="left", padx=4)
-        ttk.Button(buttons, text="Reset", command=self.reset).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Close", command=self.close).pack(side="left", padx=4)
+        buttons.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Label(buttons, text="The timer does not save or detect readings.",
+                  style="ProtocolMuted.TLabel").pack(side="left")
+        ttk.Button(buttons, text="Close", command=self.close).pack(side="right")
+        ttk.Button(buttons, text="Reset", command=self.reset).pack(side="right", padx=(0, 8))
+        self.start_button = ttk.Button(buttons, text="Start", command=self.start, style="DashboardPrimary.TButton")
+        self.start_button.pack(side="right", padx=(0, 8))
 
-        guidance = ttk.LabelFrame(content, text="NICE home monitoring guidance (NG136)", padding=10)
-        guidance.pack(fill="x", pady=(14, 0))
-        ttk.Label(
-            guidance,
+        container = ttk.Frame(content)
+        container.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(
+            container, highlightthickness=0, background="#f3f6fa",
+            width=max(300, min(960, self.winfo_screenwidth() - 80)),
+            height=max(200, min(420, self.winfo_screenheight() - 220)),
+        )
+        scrollbar = ttk.Scrollbar(container, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        body = ttk.Frame(self.canvas)
+        body_window = self.canvas.create_window(0, 0, window=body, anchor="nw")
+        self.canvas.bind("<Configure>", lambda event: self.canvas.itemconfigure(body_window, width=event.width))
+        body.bind("<Configure>", lambda _event: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+
+        top = ttk.Frame(body)
+        top.pack(fill="x", pady=(0, 8))
+        top.columnconfigure(0, weight=1, uniform="protocol")
+        top.columnconfigure(1, weight=1, uniform="protocol")
+        self.timer_card = ttk.Frame(top, padding=12, style="ProtocolTimer.TFrame")
+        self.timer_card.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        ttk.Label(self.timer_card, text="SESSION TIMER · ELAPSED", style="ProtocolTimer.TLabel").pack(anchor="w")
+        ttk.Label(self.timer_card, textvariable=self.clock_text, style="ProtocolTimer.TLabel",
+                  font=("TkDefaultFont", 40, "bold")).pack(anchor="w")
+        ttk.Label(self.timer_card, textvariable=self.prompt_text, style="ProtocolTimer.TLabel",
+                  font=("TkDefaultFont", 13, "bold"), wraplength=380).pack(anchor="w")
+        ttk.Label(self.timer_card, textvariable=self.phase_text, style="ProtocolTimer.TLabel",
+                  wraplength=380).pack(anchor="w", pady=(2, 6))
+        ttk.Label(self.timer_card, text="5 min rest → Reading 1 → 1 min wait + 3 min rest → Reading 2",
+                  style="ProtocolTimer.TLabel", wraplength=380, justify="left").pack(anchor="w")
+
+        self.options_card = ttk.Frame(top, padding=12, style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        self.options_card.grid(row=0, column=1, sticky="nsew")
+        ttk.Label(self.options_card, text="Guidance and sound", style="DashboardCard.TLabel",
+                  font=("TkDefaultFont", 11, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 7))
+        self.breathing_button = ttk.Checkbutton(
+            self.options_card, text="Breathing guidance", variable=self.breathing_enabled,
+            command=self.toggle_breathing, style="DashboardCard.TCheckbutton",
+        )
+        self.breathing_button.grid(row=1, column=0, sticky="w", padx=(0, 10), pady=2)
+        self.noise_button = ttk.Checkbutton(
+            self.options_card, text="Pink noise", variable=self.noise_enabled,
+            command=self.toggle_noise, style="DashboardCard.TCheckbutton",
+        )
+        self.noise_button.grid(row=1, column=1, sticky="w", pady=2)
+        self.speech_button = ttk.Checkbutton(
+            self.options_card, text="Spoken guidance", variable=self.speech_enabled, command=self.toggle_speech,
+            state="disabled", style="DashboardCard.TCheckbutton",
+        )
+        self.speech_button.grid(row=2, column=0, columnspan=2, sticky="w", pady=2)
+        ttk.Label(self.options_card, text="VOICE", style="DashboardMuted.TLabel").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(6, 2))
+        self.voice_picker = ttk.Combobox(
+            self.options_card, textvariable=self.voice_choice, values=("Windows default",), state="disabled", width=28,
+        )
+        self.voice_picker.grid(row=4, column=0, columnspan=2, sticky="ew")
+        ttk.Label(self.options_card, text="Voice changes apply at the next spoken prompt.",
+                  style="DashboardMuted.TLabel", wraplength=360).grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(self.options_card, textvariable=self.voice_status, style="DashboardCard.TLabel",
+                  wraplength=360, justify="left").grid(row=6, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.options_card, textvariable=self.speech_status, style="DashboardCard.TLabel",
+                  wraplength=360, justify="left").grid(row=7, column=0, columnspan=2, sticky="w")
+        self.options_card.columnconfigure(0, weight=1)
+        self.options_card.columnconfigure(1, weight=1)
+        self.compact_layout = None
+        top.bind("<Configure>", self.reflow, add="+")
+
+        self.breathing_card = ttk.Frame(body, padding=10, style="ProtocolBreathing.TFrame")
+        ttk.Label(self.breathing_card, text="Breathing guidance", style="ProtocolBreathing.TLabel",
+                  font=("TkDefaultFont", 11, "bold")).pack(anchor="w")
+        ttk.Label(self.breathing_card, textvariable=self.breathing_title, style="ProtocolBreathing.TLabel",
+                  font=("TkDefaultFont", 10, "bold")).pack(anchor="w")
+        self.breathing_description = ttk.Label(
+            self.breathing_card, textvariable=self.breathing_text, style="ProtocolBreathing.TLabel",
+            wraplength=850, justify="left")
+        self.breathing_description.pack(fill="x")
+        ttk.Label(self.breathing_card, textvariable=self.breathing_count, style="ProtocolBreathing.TLabel",
+                  font=("TkDefaultFont", 18, "bold")).pack(anchor="w")
+        self.safety_label = ttk.Label(
+            body,
+            text="IMPORTANT: The app cannot detect when you take a reading. Ensure actual readings are at least "
+                 "one minute apart; if you miss a prompt, restart or follow your clinician's advice. "
+                 "The timer sequence is a prompting aid, not a NICE requirement.",
+            wraplength=850, justify="left", padding=10, style="ProtocolSafety.TLabel",
+        )
+        self.safety_label.pack(fill="x", pady=(0, 8))
+        self.guidance_button = ttk.Button(
+            body, text="Show NICE home monitoring guidance (NG136)", command=self.toggle_guidance)
+        self.guidance_button.pack(fill="x")
+        self.guidance = ttk.LabelFrame(body, text="NICE home monitoring guidance (NG136)", padding=10)
+        self.guidance_text = ttk.Label(
+            self.guidance,
             text="For confirming a diagnosis: take two consecutive seated readings at least one minute apart, "
                  "twice daily, ideally morning and evening, for at least 4 days and ideally 7. Exclude day 1 "
                  "and average the remaining readings. Use a validated device and a suitable cuff in a quiet, "
@@ -165,15 +272,42 @@ class MonitoringProtocolDialog(tk.Toplevel):
                  "The 5-minute, 1-minute and 3-minute timer sequence is a separate prompting aid, not a "
                  "NICE requirement. The app does not verify technique or diagnose hypertension. "
                  "Review results with your clinician.",
-            wraplength=620, justify="left",
-        ).pack(anchor="w")
-        ttk.Label(guidance, text="Source: NICE NG136, recommendations 1.1.3-1.1.4 and 1.2.7").pack(
+            wraplength=850, justify="left",
+        )
+        self.guidance_text.pack(anchor="w")
+        ttk.Label(self.guidance, text="Source: NICE NG136, recommendations 1.1.3-1.1.4 and 1.2.7").pack(
             anchor="w", pady=(5, 0),
         )
+        body.bind("<Configure>", lambda event: (
+            self.safety_label.configure(wraplength=max(1, event.width - 30)),
+            self.breathing_description.configure(wraplength=max(1, event.width - 30)),
+            self.guidance_text.configure(wraplength=max(1, event.width - 50)),
+        ), add="+")
+        bind_canvas_scrolling(self.canvas, body)
         self.protocol("WM_DELETE_WINDOW", self.close)
         center_window(self, parent)
         apply_current_appearance(self)
         self.deiconify()
+
+    def reflow(self, event):
+        compact = event.width < 700
+        if compact == self.compact_layout:
+            return
+        self.compact_layout = compact
+        if compact:
+            self.timer_card.grid_configure(row=0, column=0, columnspan=2, padx=0, pady=(0, 8))
+            self.options_card.grid_configure(row=1, column=0, columnspan=2)
+        else:
+            self.timer_card.grid_configure(row=0, column=0, columnspan=1, padx=(0, 8), pady=0)
+            self.options_card.grid_configure(row=0, column=1, columnspan=1)
+
+    def toggle_guidance(self):
+        if self.guidance.winfo_manager():
+            self.guidance.pack_forget()
+            self.guidance_button.configure(text="Show NICE home monitoring guidance (NG136)")
+        else:
+            self.guidance.pack(fill="x", pady=(6, 0))
+            self.guidance_button.configure(text="Hide NICE home monitoring guidance (NG136)")
 
     def start(self):
         if self.phase != "ready":
@@ -318,10 +452,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.voice_status.set("Finding installed Windows voices...")
 
         def worker():
-            try:
-                self.voice_results.put((installed_voices(), None))
-            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-                self.voice_results.put((None, str(exc)))
+            self.voice_results.put(discover_windows_voices())
 
         try:
             threading.Thread(target=worker, daemon=True).start()
@@ -338,16 +469,24 @@ class MonitoringProtocolDialog(tk.Toplevel):
         except queue.Empty:
             self.voice_job = self.after(100, self.receive_voices)
             return
-        if error is not None:
-            self.voice_status.set(f"Voice selection unavailable: {error}. Windows default will be used.")
-            return
-        self.voice_names = {
-            f"{voice['name']} ({voice['gender']})": voice["name"] for voice in voices
-        }
+        self.voice_names = {}
+        for voice in voices:
+            if voice.get("engine") == "modern":
+                label = f"{voice['name']} ({voice['gender']}, {voice['language']}, Windows modern)"
+            else:
+                label = f"{voice['name']} ({voice['gender']})"
+            unique_label = label
+            number = 2
+            while unique_label in self.voice_names:
+                unique_label = f"{label} [{number}]"
+                number += 1
+            self.voice_names[unique_label] = voice
         self.voice_picker.configure(values=("Windows default", *self.voice_names))
         if self.voice_names and self.speech_enabled.get():
             self.voice_picker.configure(state="readonly")
-        if not self.voice_names:
+        if error:
+            self.voice_status.set(f"Some Windows voices could not be loaded: {error}.")
+        elif not self.voice_names:
             self.voice_status.set("No compatible Windows voices were found.")
         else:
             genders = {voice["gender"].casefold() for voice in voices}
@@ -360,14 +499,24 @@ class MonitoringProtocolDialog(tk.Toplevel):
         if not self.stop_speech():
             self.speech_enabled.set(False)
             return False
-        name = self.voice_names.get(self.voice_choice.get())
-        select = f"$voice.SelectVoice('{name.replace(chr(39), chr(39) * 2)}'); " if name else ""
-        script = (
-            "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Speech; "
-            "$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-            f"try {{ {select}$voice.Speak('{text.replace(chr(39), chr(39) * 2)}') }} "
-            "finally { $voice.Dispose() }"
-        )
+        choice = self.voice_choice.get()
+        selected = self.voice_names.get(choice)
+        if choice != "Windows default" and selected is None:
+            self.speech_enabled.set(False)
+            self.voice_picker.configure(state="disabled")
+            self.speech_status.set("The selected voice is unavailable. Visual guidance continues.")
+            return False
+        if selected and selected.get("engine") == "modern":
+            script = modern_speech_script(selected["id"], text)
+        else:
+            name = selected["name"] if selected else None
+            select = f"$voice.SelectVoice('{name.replace(chr(39), chr(39) * 2)}'); " if name else ""
+            script = (
+                "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Speech; "
+                "$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                f"try {{ {select}$voice.Speak('{text.replace(chr(39), chr(39) * 2)}') }} "
+                "finally { $voice.Dispose() }"
+            )
         encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
         try:
             self.speech_process = subprocess.Popen(

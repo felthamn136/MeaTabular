@@ -15,7 +15,7 @@ planned but untested.
 - Assign readings to morning or evening sessions, optionally group new Bluetooth
   readings using wake-based tracking days, and review sessions or a home
   monitoring assessment.
-- Save personal ranges, patient and GP details, and a patient-reported
+- Save agreed blood-pressure reference values, patient and GP details, and a patient-reported
   medication register.
 - Preview and save GP reports with the combined Dashboard chart and optional
   informational Statistics snapshot, and browse the user guide offline.
@@ -56,7 +56,7 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.2`, not a released version.
+`0.2.0-beta.3`, not a released version.
 
 The application version is defined in
 [bp_app/assets/app_version.txt](bp_app/assets/app_version.txt). The About tab

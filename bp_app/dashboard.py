@@ -178,23 +178,8 @@ def draw_charts(
     def x_position(timestamp):
         return left + (right - left) * (timestamp - start).total_seconds() / duration
 
-    def band_fill(colors):
-        background = DYSLEXIA_BACKGROUND if dyslexia else "#ffffff"
-        channels = []
-        for offset in (1, 3, 5):
-            base = int(background[offset:offset + 2], 16)
-            channels.append(round(base + sum(
-                (int(color[offset:offset + 2], 16) - base) * 0.12 for color in colors
-            )))
-        return "#{:02x}{:02x}{:02x}".format(*channels)
-
     systolic_color, diastolic_color, pulse_color = palette
-    bands = ()
-    if targets is not None:
-        bands = (
-            ("systolic", targets.systolic_lower, targets.systolic_upper, systolic_color, (8, 3)),
-            ("diastolic", targets.diastolic_lower, targets.diastolic_upper, diastolic_color, (2, 3)),
-        )
+    lines = target_reference_lines(targets, palette)
 
     raw_style = line_style == "Straight Lines (Raw)"
     hybrid = line_style == "Hybrid (Raw Dots + Smooth Line)"
@@ -211,8 +196,8 @@ def draw_charts(
     ]
     pulse_values = [point.bpm for point in (*line_pulse, *dot_pulse)]
 
-    def axis_ticks(y_top, y_bottom, values, target_bands=()):
-        scale_values = values + [value for _, lower, upper, _, _ in target_bands for value in (lower, upper)]
+    def axis_ticks(y_top, y_bottom, values, target_lines=()):
+        scale_values = values + [value for _, value, _, _ in target_lines]
         return value_axis_ticks(scale_values, max(1, int((y_bottom - y_top) // 38) - 1))
 
     legend_x = 35
@@ -222,35 +207,22 @@ def draw_charts(
         axis_labels = []
         if chart_kind != "pulse":
             legend_labels.extend(("Systolic", "Diastolic"))
-            legend_labels.extend(f"{name.capitalize()} range" for name, *_ in bands)
-            axis_labels.extend(f"{value} mmHg" for value in axis_ticks(top, pressure_bottom, pressure_values, bands))
+            legend_labels.extend(f"{name.capitalize()} reference" for name, *_ in lines)
+            axis_labels.extend(f"{value} mmHg" for value in axis_ticks(top, pressure_bottom, pressure_values, lines))
         if chart_kind != "pressure":
             legend_labels.append("Bpm")
             axis_labels.extend(f"{value} bpm" for value in axis_ticks(pulse_top, bottom, pulse_values))
         measure = lambda label: int(canvas.tk.call("font", "measure", "TkDefaultFont", label))
         left = legend_text_x + max(map(measure, legend_labels)) + 10 + max(map(measure, axis_labels)) + 8
 
-    def plot_axes(y_top, y_bottom, title, values, tag, target_bands=()):
-        ticks = axis_ticks(y_top, y_bottom, values, target_bands)
+    def plot_axes(y_top, y_bottom, title, values, tag, target_lines=()):
+        ticks = axis_ticks(y_top, y_bottom, values, target_lines)
         low, high = ticks[0], ticks[-1]
         def y_position(value):
             whole = math.floor(value)
             offset = whole - low + (value - whole)
             return y_bottom - offset * (y_bottom - y_top) / (high - low)
 
-        for name, lower, upper, color, _ in target_bands:
-            canvas.create_rectangle(
-                left, y_position(upper), right, y_position(lower), fill=band_fill((color,)), outline="",
-                tags=("target-band", f"{name}-target-band"),
-            )
-        if len(target_bands) == 2:
-            overlap_lower = max(band[1] for band in target_bands)
-            overlap_upper = min(band[2] for band in target_bands)
-            if overlap_lower < overlap_upper:
-                canvas.create_rectangle(
-                    left, y_position(overlap_upper), right, y_position(overlap_lower),
-                    fill=band_fill(tuple(band[3] for band in target_bands)), outline="", tags="target-overlap",
-                )
         for value in ticks:
             y = y_position(value)
             canvas.create_line(left, y, right, y, fill=grid_color, tags="chart-grid")
@@ -258,12 +230,11 @@ def draw_charts(
                 left - 8, y, text=f"{value} {'mmHg' if tag == 'pressure' else 'bpm'}", anchor="e", fill=axis_color,
                 tags=("y-axis-tick", f"{tag}-y-axis-tick"),
             )
-        for name, lower, upper, color, dash in target_bands:
-            for value in {lower, upper}:
-                canvas.create_line(
-                    left, y_position(value), right, y_position(value), fill=color, width=1, dash=dash,
-                    tags=("target-boundary", f"{name}-target-boundary"),
-                )
+        for name, value, color, dash in target_lines:
+            canvas.create_line(
+                left, y_position(value), right, y_position(value), fill=color, width=1, dash=dash,
+                tags=("target-line", f"{name}-target-line"),
+            )
         canvas.create_rectangle(left, y_top, right, y_bottom, outline=axis_color, tags="chart-axis")
         canvas.create_text(18, (y_top + y_bottom) / 2, text=title, angle=90, fill=text_color)
         if not values:
@@ -274,7 +245,7 @@ def draw_charts(
         return y_position
 
     pressure_y = (
-        plot_axes(top, pressure_bottom, "Blood pressure (mmHg)", pressure_values, "pressure", bands)
+        plot_axes(top, pressure_bottom, "Blood pressure (mmHg)", pressure_values, "pressure", lines)
         if chart_kind != "pulse" else None
     )
     pulse_y = (
@@ -360,14 +331,14 @@ def draw_charts(
 
     if pressure_y is not None:
         legend(top + 10, (("Systolic", systolic_color), ("Diastolic", diastolic_color)))
-        for index, (name, _, _, color, dash) in enumerate(bands):
+        for index, (name, _, color, dash) in enumerate(lines):
             y = top + 50 + index * 20
             canvas.create_line(
                 legend_x, y, legend_x + 18, y, fill=color, width=1, dash=dash,
                 tags=("target-legend-symbol", f"{name}-target-legend"),
             )
             canvas.create_text(
-                legend_text_x, y, text=f"{name.capitalize()} range", anchor="w", fill=text_color,
+                legend_text_x, y, text=f"{name.capitalize()} reference", anchor="w", fill=text_color,
                 tags=("chart-legend", "target-legend"),
             )
     if pulse_y is not None:
@@ -401,6 +372,15 @@ def draw_charts(
     return point_details
 
 
+def target_reference_lines(targets, palette):
+    if targets is None:
+        return ()
+    return (
+        ("systolic", targets.systolic, palette[0], (8, 3)),
+        ("diastolic", targets.diastolic, palette[1], (2, 3)),
+    )
+
+
 def draw_dashboard_chart(
     canvas, width, height, data, palette, distinguish=False, dyslexia=False,
     targets=None, empty_message="No readings in this range",
@@ -418,16 +398,11 @@ def draw_dashboard_chart(
     dot_pressure = data.pressure if data.daily_averages else data.raw
     dot_pulse = data.pulse if data.daily_averages else data.raw
 
-    bands = ()
-    if targets is not None:
-        bands = (
-            ("systolic", targets.systolic_lower, targets.systolic_upper, systolic_color, (8, 3)),
-            ("diastolic", targets.diastolic_lower, targets.diastolic_upper, diastolic_color, (2, 3)),
-        )
+    lines = target_reference_lines(targets, palette)
     pressure_values = [
         round_chart_value(value)
         for point in dot_pressure for value in (point.systolic, point.diastolic)
-    ] + [value for _, lower, upper, _, _ in bands for value in (lower, upper)]
+    ] + [value for _, value, _, _ in lines]
     pulse_values = [point.bpm for point in dot_pulse]
     bottom = height - 50
     intervals = max(1, int((bottom - 40) // 38) - 1)
@@ -439,18 +414,18 @@ def draw_dashboard_chart(
     measure = lambda text: int(canvas.tk.call("font", "measure", "TkDefaultFont", text))
     left = 32 + max(measure(str(value)) for value in pressure_ticks)
     right = width - 32 - max(measure(str(value)) for value in pulse_ticks)
-    entries = [("Systolic", systolic_color), ("Diastolic", diastolic_color), ("Pulse", pulse_color)]
-    entries += [(f"{name.capitalize()} range", color) for name, _, _, color, _ in bands]
+    entries = [("Systolic", systolic_color, ()), ("Diastolic", diastolic_color, ()), ("Pulse", pulse_color, (5, 3))]
+    entries += [(f"{name.capitalize()} reference", color, dash) for name, _, color, dash in lines]
     title = "Blood pressure and pulse"
     title_item = canvas.create_text(8, 16, text=title, anchor="w", fill=text_color,
                                     font=("TkDefaultFont", 10, "bold"), tags="chart-title")
     x, y = max(left, canvas.bbox(title_item)[2] + 16), 16
     legend_positions = []
-    for label, color in entries:
+    for label, color, dash in entries:
         item_width = 23 + measure(label) + 15
         if x + item_width > right:
             x, y = left, y + 20
-        legend_positions.append((x, y, label, color))
+        legend_positions.append((x, y, label, color, dash))
         x += item_width
     top = y + 20
     if right - left < 100 or bottom - top < 60:
@@ -473,39 +448,8 @@ def draw_dashboard_chart(
         whole = math.floor(value)
         return bottom - (whole - low + (value - whole)) * (bottom - top) / (high - low)
 
-    def band_fill(colors):
-        background = DYSLEXIA_BACKGROUND if dyslexia else "#ffffff"
-        channels = []
-        for offset in (1, 3, 5):
-            base = int(background[offset:offset + 2], 16)
-            channels.append(round(base + sum(
-                (int(color[offset:offset + 2], 16) - base) * 0.12 for color in colors
-            )))
-        return "#{:02x}{:02x}{:02x}".format(*channels)
-
-    standard_bands = palette == DASHBOARD_NORMAL_PALETTE and not dyslexia
-    fills = {"systolic": "#dbeefa", "diastolic": "#def3e3"} if standard_bands else {}
     canvas.create_rectangle(left, top, right, bottom, fill="#fbfcfe" if not dyslexia else DYSLEXIA_BACKGROUND,
                             outline="", tags="plot-background")
-    for name, lower, upper, color, _ in bands:
-        canvas.create_rectangle(
-            left, y_position(upper, pressure_ticks), right, y_position(lower, pressure_ticks),
-            fill=fills.get(name, band_fill((color,))), outline="", tags=("target-band", f"{name}-target-band"),
-        )
-    if len(bands) == 2:
-        lower = max(band[1] for band in bands)
-        upper = min(band[2] for band in bands)
-        if lower < upper:
-            canvas.create_rectangle(
-                left, y_position(upper, pressure_ticks), right, y_position(lower, pressure_ticks),
-                fill=band_fill((systolic_color, diastolic_color)), outline="", tags="target-overlap",
-            )
-    for name, lower, upper, color, dash in bands:
-        for value in {lower, upper}:
-            canvas.create_line(
-                left, y_position(value, pressure_ticks), right, y_position(value, pressure_ticks),
-                fill=color, dash=dash, tags=("target-boundary", f"{name}-target-boundary"),
-            )
     for value in pressure_ticks:
         y = y_position(value, pressure_ticks)
         canvas.create_line(left, y, right, y, fill=grid_color, tags="chart-grid")
@@ -514,23 +458,27 @@ def draw_dashboard_chart(
     for value in pulse_ticks:
         canvas.create_text(right + 6, y_position(value, pulse_ticks), text=str(value), anchor="w", fill=text_color,
                            tags=("y-axis-tick", "pulse-y-axis-tick"))
+    for name, value, color, dash in lines:
+        canvas.create_line(
+            left, y_position(value, pressure_ticks), right, y_position(value, pressure_ticks),
+            fill=color, dash=dash, tags=("target-line", f"{name}-target-line"),
+        )
     canvas.create_rectangle(left, top, right, bottom, outline=text_color, tags="chart-axis")
     canvas.create_text(10, (top + bottom) / 2, text="mmHg", angle=90, fill=text_color)
     canvas.create_text(width - 10, (top + bottom) / 2, text="bpm", angle=90, fill=text_color)
 
-    for x, y, label, color in legend_positions:
+    for x, y, label, color, dash in legend_positions:
         symbol = label.lower().replace("pulse", "bpm") + "-legend-symbol"
-        if "range" in label:
-            name = label.split()[0].lower()
-            canvas.create_rectangle(x, y - 5, x + 14, y + 5, fill=fills.get(name, band_fill((color,))),
-                                    outline=color, tags=symbol)
+        if label.endswith(" reference"):
+            canvas.create_line(x, y, x + 14, y, fill=color, width=1, dash=dash,
+                               tags=("target-legend-symbol", symbol))
         else:
             canvas.create_line(x, y, x + 14, y, fill=color, width=2,
-                               dash=(5, 3) if label == "Pulse" else (), tags=symbol)
+                               dash=dash, tags=symbol)
             shape = canvas.create_rectangle if distinguish and label == "Diastolic" else canvas.create_oval
             shape(x + 4, y - 3, x + 10, y + 3, fill=color, outline=color, tags=symbol)
         canvas.create_text(x + 19, y, text=label, anchor="w", fill=text_color,
-                           tags=("chart-legend", "target-legend") if "range" in label else "chart-legend")
+                           tags=("chart-legend", "target-legend") if label.endswith(" reference") else "chart-legend")
 
     days = (data.end - data.start).days + 1
     if data.daily_averages and days <= 7:
@@ -620,8 +568,8 @@ class Dashboard(ttk.Frame):
         self.palette_name = "Normal Vision"
         self.summary_text = tk.StringVar(master=self, value="Select Dashboard to load the charts.")
         self.accessibility_status = tk.StringVar(master=self)
-        self.target_status = tk.StringVar(master=self, value="Select Dashboard to load personal ranges.")
-        self.show_target_bands = tk.BooleanVar(master=self, value=True)
+        self.target_status = tk.StringVar(master=self, value="Select Dashboard to load agreed values.")
+        self.show_target_lines = tk.BooleanVar(master=self, value=True)
         self.show_daily_averages = tk.BooleanVar(master=self, value=True)
         self.targets = None
 
@@ -676,8 +624,8 @@ class Dashboard(ttk.Frame):
         filters.add(accessibility_group)
 
         self.target_checkbox = ttk.Checkbutton(
-            filters, text="Show personal ranges", variable=self.show_target_bands, style="DashboardCard.TCheckbutton",
-            state="disabled", command=self.change_target_bands,
+            filters, text="Show reference lines", variable=self.show_target_lines, style="DashboardCard.TCheckbutton",
+            state="disabled", command=self.change_target_lines,
         )
         filters.add(self.target_checkbox)
 
@@ -757,14 +705,14 @@ class Dashboard(ttk.Frame):
         except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError) as exc:
             self.targets = None
             self.target_checkbox.configure(state="disabled")
-            self.target_status.set("Could not load ranges; bands are unavailable.")
-            messagebox.showerror("Could not load personal ranges", str(exc), parent=self.winfo_toplevel())
+            self.target_status.set("Could not load agreed values; the reference lines are unavailable.")
+            messagebox.showerror("Could not load agreed values", str(exc), parent=self.winfo_toplevel())
             self.redraw()
             return False
         self.targets = targets
         if targets is None:
             self.target_checkbox.configure(state="disabled")
-            self.target_status.set("Save personal ranges in Settings to use these bands.")
+            self.target_status.set("Save agreed systolic and diastolic values in Settings to show reference lines.")
         else:
             self.target_checkbox.configure(state="normal")
             self.update_target_status()
@@ -773,17 +721,17 @@ class Dashboard(ttk.Frame):
     def update_target_status(self):
         if self.targets is None:
             return
-        if self.show_target_bands.get():
+        if self.show_target_lines.get():
             targets = self.targets
             self.target_status.set(
-                f"Current ranges: systolic {targets.systolic_lower}-{targets.systolic_upper}, "
-                f"diastolic {targets.diastolic_lower}-{targets.diastolic_upper} mmHg (entire date range)."
+                f"Agreed values: {targets.systolic}/{targets.diastolic} mmHg. The lines are visual references, "
+                "not a diagnosis. Current values apply across the entire date range."
             )
         else:
-            self.target_status.set("Current ranges apply across the entire date range when shown.")
+            self.target_status.set("Current agreed values apply across the entire date range when shown.")
 
-    def change_target_bands(self):
-        if self.show_target_bands.get() and not self.refresh_targets():
+    def change_target_lines(self):
+        if self.show_target_lines.get() and not self.refresh_targets():
             return
         self.update_target_status()
         self.redraw()
@@ -880,7 +828,7 @@ class Dashboard(ttk.Frame):
             self.point_details = draw_dashboard_chart(
                 self.chart, self.chart.winfo_width(), self.chart.winfo_height(), data, palette,
                 self.palette_name in ("Protanopia", "Deuteranopia", "Tritanopia"), dyslexia,
-                self.targets if self.show_target_bands.get() else None,
+                self.targets if self.show_target_lines.get() else None,
                 empty_message,
             )
         else:

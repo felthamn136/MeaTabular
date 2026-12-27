@@ -176,7 +176,7 @@ class StatisticsTests(unittest.TestCase):
             ("2026-12-24 09:00:00", 135, 84, 70, 0, 0),
             ("2026-12-26 09:00:00", 126, 78, 68, 0, 0),
         ])
-        save_targets(self.database, load_targets(self.database), Targets(90, 130, 60, 85))
+        save_targets(self.database, load_targets(self.database), Targets(130, 85))
         app = self.open_app()
         app.tabs.select(app.statistics)
         self.root.update()
@@ -211,7 +211,7 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(view.readings_table.item(row, "values")[-1], "Above ref.")
         self.assertIn("135/85", view.range_note.get())
         self.assertTrue(view.chart.find_withtag("zone"))
-        save_targets(self.database, load_targets(self.database), Targets(100, 110, 70, 90))
+        save_targets(self.database, load_targets(self.database), Targets(110, 90))
         with patch("bp_app.display.load_targets", side_effect=sqlite3.DatabaseError("unavailable")):
             self.assertTrue(view.refresh())
         self.root.update()
@@ -220,7 +220,7 @@ class StatisticsTests(unittest.TestCase):
 
     def test_chart_zones_match_reference_blocks(self):
         archive_readings(self.database, [("2026-01-01 09:00:00", 120, 80, 65, 0, 0)])
-        targets = Targets(90, 130, 60, 85)
+        targets = Targets(130, 85)
         save_targets(self.database, load_targets(self.database), targets)
         app = self.open_app()
         app.tabs.select(app.statistics)
@@ -305,7 +305,7 @@ class StatisticsTests(unittest.TestCase):
             ("2026-12-24 09:00:00", 135, 59, 70, 0, 0),
             ("2026-12-26 09:00:00", 89, 80, 68, 0, 0),
         ])
-        save_targets(self.database, load_targets(self.database), Targets(90, 130, 60, 85))
+        save_targets(self.database, load_targets(self.database), Targets(130, 85))
         app = self.open_app()
         app.tabs.select(app.statistics)
         view = app.statistics

@@ -6,6 +6,7 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
+from contextlib import closing
 from datetime import date, datetime, time as datetime_time, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -67,29 +68,95 @@ class ReadingTests(unittest.TestCase):
             app.tabs.select(app.settings)
             root.update()
             settings = app.settings
-            self.assertEqual(settings.save_button.cget("text"), "Save Ranges")
-            self.assertEqual(settings.reload_button.cget("text"), "Reload Ranges")
-            self.assertEqual([variable.get() for variable in settings.values], ["", "", "", ""])
+            self.assertEqual(settings.save_button.cget("text"), "Save Values")
+            self.assertEqual(settings.reload_button.cget("text"), "Reload Values")
+            self.assertEqual([variable.get() for variable in settings.values], ["", ""])
             self.assertFalse(database.exists())
-            for variable, value in zip(settings.values, ("140", "120", "60", "90")):
+            for variable, value in zip(settings.values, ("80", "90")):
                 variable.set(value)
             with patch("bp_app.settings.messagebox.showerror") as error:
                 settings.save_button.invoke()
             error.assert_called_once()
             self.assertFalse(database.exists())
-            self.assertEqual(settings.values[0].get(), "140")
-            settings.values[0].set("100")
+            self.assertEqual(settings.values[0].get(), "80")
+            settings.values[0].set("120")
             settings.save_button.invoke()
-            self.assertEqual(load_targets(database).targets, Targets(100, 120, 60, 90))
+            self.assertEqual(load_targets(database).targets, Targets(120, 90))
             self.assertTrue(settings.save_button.instate(["disabled"]))
-            settings.values[1].set("135")
+            settings.values[0].set("135")
             settings.save_button.invoke()
-            self.assertEqual(load_targets(database).targets, Targets(100, 135, 60, 90))
+            self.assertEqual(load_targets(database).targets, Targets(135, 90))
             app.tabs.select(app.history_tab)
             root.update()
             app.tabs.select(settings)
             root.update()
-            self.assertEqual([variable.get() for variable in settings.values], ["100", "135", "60", "90"])
+            self.assertEqual([variable.get() for variable in settings.values], ["135", "90"])
+
+    def test_age_guidance_is_informational_and_preserves_personal_ranges(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            database = data / "readings.sqlite3"
+            original = save_targets(database, load_targets(database), Targets(140, 90))
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            app = ReadingDisplay(root, data, data, database)
+            app.tabs.select(app.settings)
+            root.update()
+            settings = app.settings
+            settings.values[0].set("105")
+            for age, home, clinic in (("18", "135", "140"), ("79", "135", "140"), ("80", "145", "150")):
+                with self.subTest(age=age):
+                    settings.reference_age.set(age)
+                    self.assertNotIn("NICE NG136:", settings.reference_text.get())
+                    settings.reference_button.invoke()
+                    guidance = settings.reference_text.get()
+                    self.assertIn(f"Home average: systolic below {home} AND diastolic below 85", guidance)
+                    self.assertIn(f"Clinic: systolic below {clinic} AND diastolic below 90", guidance)
+                    self.assertIn("not diagnostic thresholds or personal advice", guidance)
+                    self.assertIn("Discuss your target with your clinician", guidance)
+                    self.assertEqual(load_targets(database), original)
+                    self.assertEqual([v.get() for v in settings.values], ["105", "90"])
+                    self.assertTrue(settings.is_dirty())
+            for age in ("", "17", "-1", "80.5", "abc", "1000"):
+                with self.subTest(age=age):
+                    settings.reference_age.set(age)
+                    with patch("bp_app.settings.messagebox.showerror") as error:
+                        settings.reference_button.invoke()
+                    error.assert_called_once()
+                    self.assertNotIn("NICE NG136:", settings.reference_text.get())
+                    self.assertEqual(load_targets(database), original)
+
+    def test_settings_displays_legacy_ranges_without_selecting_values(self):
+        from bp_app.schema import initialize_database
+
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            database = data / "readings.sqlite3"
+            initialize_database(database)
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    """INSERT INTO personal_targets
+                       (id, systolic_lower, systolic_upper, diastolic_lower, diastolic_upper, revision)
+                       VALUES (1, 100, 140, 60, 90, ?)""", ("a" * 32,),
+                )
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            app = ReadingDisplay(root, data, data, database)
+            app.tabs.select(app.settings)
+            root.update()
+            settings = app.settings
+            self.assertEqual([v.get() for v in settings.values], ["", ""])
+            self.assertIn("systolic 100-140, diastolic 60-90", settings.legacy_status.get())
+            self.assertIn("not automatically converted", settings.legacy_status.get())
+            self.assertIsNone(load_targets(database).targets)
+            for variable, value in zip(settings.values, ("130", "85")):
+                variable.set(value)
+            settings.save_button.invoke()
+            self.assertEqual(load_targets(database).targets, Targets(130, 85))
+            self.assertEqual(load_targets(database).legacy_ranges, (100, 140, 60, 90))
+            self.assertIn("systolic 100-140, diastolic 60-90", settings.legacy_status.get())
 
     def test_settings_unsaved_changes_are_protected_on_tab_change_and_close(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -100,7 +167,7 @@ class ReadingTests(unittest.TestCase):
             app = ReadingDisplay(root, data, data, data / "readings.sqlite3")
             app.tabs.select(app.settings)
             root.update()
-            for variable, value in zip(app.settings.values, ("100", "140", "60", "90")):
+            for variable, value in zip(app.settings.values, ("140", "90")):
                 variable.set(value)
             with patch("bp_app.settings.messagebox.askyesnocancel", return_value=None):
                 app.tabs.select(app.history_tab)
@@ -108,26 +175,26 @@ class ReadingTests(unittest.TestCase):
                 self.assertEqual(app.tabs.select(), str(app.settings))
                 app.close()
                 self.assertTrue(root.winfo_exists())
-            self.assertEqual(app.settings.values[0].get(), "100")
+            self.assertEqual(app.settings.values[0].get(), "140")
             with patch("bp_app.settings.messagebox.askyesnocancel", return_value=True):
                 app.tabs.select(app.history_tab)
                 root.update()
             self.assertEqual(app.tabs.select(), app.history_tab)
-            self.assertEqual(load_targets(app.database).targets, Targets(100, 140, 60, 90))
+            self.assertEqual(load_targets(app.database).targets, Targets(140, 90))
             app.tabs.select(app.settings)
             root.update()
-            app.settings.values[0].set("110")
+            app.settings.values[0].set("150")
             with patch("bp_app.settings.messagebox.askyesnocancel", return_value=False):
                 app.tabs.select(app.history_tab)
                 root.update()
-            self.assertEqual(load_targets(app.database).targets.systolic_lower, 100)
-            self.assertEqual(app.settings.values[0].get(), "100")
+            self.assertEqual(load_targets(app.database).targets.systolic, 140)
+            self.assertEqual(app.settings.values[0].get(), "140")
 
     def test_settings_conflict_and_load_errors_keep_unsaved_values(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)
             database = data / "readings.sqlite3"
-            original = save_targets(database, load_targets(database), Targets(100, 140, 60, 90))
+            original = save_targets(database, load_targets(database), Targets(140, 90))
             root = tk.Tk()
             root.withdraw()
             self.addCleanup(root.destroy)
@@ -135,12 +202,12 @@ class ReadingTests(unittest.TestCase):
             app.tabs.select(app.settings)
             root.update()
             settings = app.settings
-            settings.values[0].set("110")
-            saved_elsewhere = save_targets(database, original, Targets(105, 140, 60, 90))
+            settings.values[0].set("150")
+            saved_elsewhere = save_targets(database, original, Targets(145, 90))
             with patch("bp_app.settings.messagebox.showerror") as error:
                 settings.save_button.invoke()
             error.assert_called_once()
-            self.assertEqual(settings.values[0].get(), "110")
+            self.assertEqual(settings.values[0].get(), "150")
             self.assertEqual(load_targets(database), saved_elsewhere)
             with (
                 patch("bp_app.settings.load_targets", side_effect=sqlite3.DatabaseError("unavailable")),
@@ -148,10 +215,10 @@ class ReadingTests(unittest.TestCase):
             ):
                 settings.cancel_button.invoke()
             error.assert_called_once()
-            self.assertEqual(settings.values[0].get(), "110")
+            self.assertEqual(settings.values[0].get(), "150")
             self.assertTrue(settings.is_dirty())
             settings.cancel_button.invoke()
-            self.assertEqual(settings.values[0].get(), "105")
+            self.assertEqual(settings.values[0].get(), "145")
             self.assertFalse(settings.is_dirty())
 
     def test_settings_load_failure_disables_editing_until_retry(self):
@@ -684,7 +751,7 @@ class ReadingTests(unittest.TestCase):
                 (f"{today.isoformat()} 09:00:00", 120, 80, 65, 0, 0),
                 (f"{yesterday.isoformat()} 09:00:00", 140, 90, 75, 0, 0),
             ])
-            save_targets(database, load_targets(database), Targets(100, 140, 60, 90))
+            save_targets(database, load_targets(database), Targets(140, 90))
             root = tk.Tk()
             root.attributes("-alpha", 0.0)
             self.addCleanup(root.destroy)
@@ -697,8 +764,8 @@ class ReadingTests(unittest.TestCase):
             self.assertTrue(app.dashboard.chart.find_withtag("daily-point"))
             self.assertTrue(app.dashboard.show_daily_averages.get())
             self.assertFalse(app.dashboard.target_checkbox.instate(["disabled"]))
-            self.assertTrue(app.dashboard.show_target_bands.get())
-            self.assertEqual(len(app.dashboard.chart.find_withtag("target-band")), 2)
+            self.assertTrue(app.dashboard.show_target_lines.get())
+            self.assertEqual(len(app.dashboard.chart.find_withtag("target-line")), 2)
             self.assertEqual(app.dashboard.period.get(), "7 Days")
             self.assertEqual(app.dashboard.chart_display.get(), "Individual Measurements")
             self.assertEqual(app.dashboard.accessibility.get(), "Normal Vision")
@@ -725,7 +792,7 @@ class ReadingTests(unittest.TestCase):
             root.update()
             app.tabs.select(app.dashboard)
             root.update()
-            self.assertFalse(app.dashboard.show_target_bands.get())
+            self.assertFalse(app.dashboard.show_target_lines.get())
             self.assertEqual(app.dashboard.period.get(), "7 Days")
             self.assertEqual(app.dashboard.chart_display.get(), "Morning Sessions")
             self.assertEqual(app.dashboard.accessibility.get(), "Tritanopia")
@@ -735,7 +802,7 @@ class ReadingTests(unittest.TestCase):
             self.addCleanup(next_root.destroy)
             next_app = ReadingDisplay(next_root, data, data, database)
             next_root.update()
-            self.assertTrue(next_app.dashboard.show_target_bands.get())
+            self.assertTrue(next_app.dashboard.show_target_lines.get())
             self.assertEqual(next_app.dashboard.period.get(), "7 Days")
             self.assertEqual(next_app.dashboard.chart_display.get(), "Individual Measurements")
             self.assertEqual(next_app.dashboard.accessibility.get(), "Normal Vision")
@@ -870,7 +937,7 @@ class ReadingTests(unittest.TestCase):
             app.tabs.select(app.dashboard)
             root.update()
             dashboard = app.dashboard
-            self.assertEqual(dashboard.target_checkbox.cget("text"), "Show personal ranges")
+            self.assertEqual(dashboard.target_checkbox.cget("text"), "Show reference lines")
             dashboard.period.set("24 Hrs")
             dashboard.period.event_generate("<<ComboboxSelected>>")
             root.update()
@@ -933,7 +1000,7 @@ class ReadingTests(unittest.TestCase):
             archive_readings(database, [(first, 120, 80, 65, 0, 0)])
             session = create_session(database, today.isoformat(), "morning")
             assign_readings(database, session, [first])
-            save_targets(database, load_targets(database), Targets(100, 140, 60, 90))
+            save_targets(database, load_targets(database), Targets(140, 90))
             root = tk.Tk()
             root.attributes("-alpha", 0.0)
             self.addCleanup(root.destroy)
@@ -957,7 +1024,7 @@ class ReadingTests(unittest.TestCase):
                 (unassigned, 140, 90, 75, 0, 0),
             ])
             assign_readings(database, session, [second])
-            save_targets(database, load_targets(database), Targets(105, 145, 65, 95))
+            save_targets(database, load_targets(database), Targets(145, 95))
             dashboard.refresh_button.invoke()
             root.update()
             self.assertEqual([point.systolic for point in dashboard.chart_data.raw], [120, 130])
@@ -966,8 +1033,8 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(dashboard.period.get(), "Custom")
             self.assertEqual(dashboard.chart_display.get(), "Morning Sessions")
             self.assertEqual(dashboard.palette_name, "Deuteranopia")
-            self.assertFalse(dashboard.show_target_bands.get())
-            self.assertEqual(dashboard.targets, Targets(105, 145, 65, 95))
+            self.assertFalse(dashboard.show_target_lines.get())
+            self.assertEqual(dashboard.targets, Targets(145, 95))
             self.assertIn("Readings shown: 2 of 2", dashboard.summary_text.get())
             self.assertTrue(dashboard.chart.find_withtag("raw-point"))
 
@@ -1026,7 +1093,7 @@ class ReadingTests(unittest.TestCase):
             assign_readings(database, morning, [morning_a, morning_b])
             assign_readings(database, old_session, [old_morning])
             assign_readings(database, evening, [evening_a])
-            save_targets(database, load_targets(database), Targets(100, 140, 60, 90))
+            save_targets(database, load_targets(database), Targets(140, 90))
             root = tk.Tk()
             root.attributes("-alpha", 0.0)
             self.addCleanup(root.destroy)
@@ -1054,7 +1121,7 @@ class ReadingTests(unittest.TestCase):
                 for text in dashboard.point_details.values()
             ))
             self.assertIn("Display: Morning Sessions", dashboard.summary_text.get())
-            self.assertEqual(len(dashboard.chart.find_withtag("target-band")), 2)
+            self.assertEqual(len(dashboard.chart.find_withtag("target-line")), 2)
             self.assertEqual(dashboard.palette_name, "Deuteranopia")
             self.assertEqual(
                 (dashboard.chart_data.pressure[0].systolic, dashboard.chart_data.pressure[0].diastolic),
@@ -1167,23 +1234,23 @@ class ReadingTests(unittest.TestCase):
             root.update()
             dashboard = app.dashboard
             self.assertTrue(dashboard.target_checkbox.instate(["disabled"]))
-            self.assertTrue(dashboard.show_target_bands.get())
+            self.assertTrue(dashboard.show_target_lines.get())
             self.assertIn("Settings", dashboard.target_status.get())
-            self.assertFalse(dashboard.chart.find_withtag("target-band"))
+            self.assertFalse(dashboard.chart.find_withtag("target-line"))
 
             app.tabs.select(app.settings)
             root.update()
-            for variable, value in zip(app.settings.values, ("100", "140", "60", "90")):
+            for variable, value in zip(app.settings.values, ("140", "90")):
                 variable.set(value)
             app.settings.save_button.invoke()
             app.tabs.select(dashboard)
             root.update()
             self.assertFalse(dashboard.target_checkbox.instate(["disabled"]))
-            self.assertTrue(dashboard.show_target_bands.get())
-            self.assertEqual(len(dashboard.chart.find_withtag("target-band")), 2)
+            self.assertTrue(dashboard.show_target_lines.get())
+            self.assertEqual(len(dashboard.chart.find_withtag("target-line")), 2)
             self.assertFalse(dashboard.chart.find_withtag("target-value"))
-            self.assertIn("systolic 100-140", dashboard.target_status.get())
-            self.assertIn("diastolic 60-90", dashboard.target_status.get())
+            self.assertIn("140/90", dashboard.target_status.get())
+            self.assertIn("not a diagnosis", dashboard.target_status.get())
             self.assertIn("entire date range", dashboard.target_status.get())
 
             palettes = {
@@ -1197,17 +1264,25 @@ class ReadingTests(unittest.TestCase):
                 dashboard.accessibility.set(palette)
                 dashboard.accessibility.event_generate("<<ComboboxSelected>>")
                 root.update()
-                self.assertEqual(len(dashboard.chart.find_withtag("target-band")), 2)
+                self.assertEqual(len(dashboard.chart.find_withtag("target-line")), 2)
                 self.assertEqual(len(dashboard.chart.find_withtag("target-legend")), 2)
+                self.assertEqual([dashboard.chart.itemcget(item, "text")
+                                  for item in dashboard.chart.find_withtag("target-legend")],
+                                 ["Systolic reference", "Diastolic reference"])
                 self.assertFalse(dashboard.chart.find_withtag("target-value"))
-                for name, color in zip(("systolic", "diastolic"), colors):
-                    boundary = dashboard.chart.find_withtag(f"{name}-target-boundary")[0]
+                symbols = dashboard.chart.find_withtag("target-legend-symbol")
+                self.assertEqual(len(symbols), 2)
+                for name, color, symbol in zip(("systolic", "diastolic"), colors, symbols):
+                    boundary = dashboard.chart.find_withtag(f"{name}-target-line")[0]
                     self.assertEqual(dashboard.chart.itemcget(boundary, "fill").lower(), color.lower())
+                    self.assertEqual(dashboard.chart.itemcget(symbol, "fill").lower(), color.lower())
+                    self.assertEqual(dashboard.chart.itemcget(symbol, "dash"),
+                                     dashboard.chart.itemcget(boundary, "dash"))
                 self.assertTrue(dashboard.point_details)
             dashboard.period.set("24 Hrs")
             dashboard.period.event_generate("<<ComboboxSelected>>")
             root.update()
-            self.assertEqual(len(dashboard.chart.find_withtag("target-band")), 2)
+            self.assertEqual(len(dashboard.chart.find_withtag("target-line")), 2)
             marker = next(
                 item for item in dashboard.point_details
                 if "systolic-series" in dashboard.chart.gettags(item)
@@ -1223,23 +1298,23 @@ class ReadingTests(unittest.TestCase):
 
             app.tabs.select(app.settings)
             root.update()
-            app.settings.values[0].set("110")
+            app.settings.values[0].set("150")
             app.settings.save_button.invoke()
             app.tabs.select(dashboard)
             root.update()
-            self.assertTrue(dashboard.show_target_bands.get())
-            self.assertEqual(dashboard.targets, Targets(110, 140, 60, 90))
-            self.assertIn("systolic 110-140", dashboard.target_status.get())
+            self.assertTrue(dashboard.show_target_lines.get())
+            self.assertEqual(dashboard.targets, Targets(150, 90))
+            self.assertIn("150/90", dashboard.target_status.get())
             self.assertFalse(dashboard.chart.find_withtag("target-value"))
             dashboard.target_checkbox.invoke()
-            self.assertFalse(dashboard.chart.find_withtag("target-band"))
+            self.assertFalse(dashboard.chart.find_withtag("target-line"))
             self.assertFalse(dashboard.chart.find_withtag("target-value"))
 
     def test_dashboard_target_load_failure_removes_stale_bands(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)
             database = data / "readings.sqlite3"
-            save_targets(database, load_targets(database), Targets(100, 140, 60, 90))
+            save_targets(database, load_targets(database), Targets(140, 90))
             root = tk.Tk()
             root.attributes("-alpha", 0.0)
             self.addCleanup(root.destroy)
@@ -1247,20 +1322,20 @@ class ReadingTests(unittest.TestCase):
             app.tabs.select(app.dashboard)
             root.update()
             dashboard = app.dashboard
-            self.assertTrue(dashboard.chart.find_withtag("target-band"))
+            self.assertTrue(dashboard.chart.find_withtag("target-line"))
             with (
                 patch("bp_app.display.load_targets", side_effect=sqlite3.DatabaseError("unavailable")),
                 patch("bp_app.dashboard.messagebox.showerror") as error,
             ):
                 dashboard.refresh()
             error.assert_called_once()
-            self.assertTrue(dashboard.show_target_bands.get())
+            self.assertTrue(dashboard.show_target_lines.get())
             self.assertTrue(dashboard.target_checkbox.instate(["disabled"]))
-            self.assertFalse(dashboard.chart.find_withtag("target-band"))
-            self.assertIn("Could not load ranges", dashboard.target_status.get())
+            self.assertFalse(dashboard.chart.find_withtag("target-line"))
+            self.assertIn("Could not load agreed values", dashboard.target_status.get())
             dashboard.refresh()
             self.assertFalse(dashboard.target_checkbox.instate(["disabled"]))
-            self.assertTrue(dashboard.chart.find_withtag("target-band"))
+            self.assertTrue(dashboard.chart.find_withtag("target-line"))
             with (
                 patch.object(dashboard, "load_targets", return_value=None),
                 patch("bp_app.display.load_archive", side_effect=sqlite3.DatabaseError("unavailable")),
@@ -1268,9 +1343,9 @@ class ReadingTests(unittest.TestCase):
             ):
                 dashboard.refresh()
             error.assert_called_once()
-            self.assertTrue(dashboard.show_target_bands.get())
+            self.assertTrue(dashboard.show_target_lines.get())
             self.assertTrue(dashboard.target_checkbox.instate(["disabled"]))
-            self.assertFalse(dashboard.chart.find_withtag("target-band"))
+            self.assertFalse(dashboard.chart.find_withtag("target-line"))
 
     def test_dashboard_hover_displays_measurement_dates_and_values_on_each_chart(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1549,6 +1624,55 @@ class ReadingTests(unittest.TestCase):
             self.assertIn("Movement flag: 1", app.selected_details.get())
             self.assertIn("Irregular heartbeat flag: 0", app.selected_details.get())
             self.assertTrue(any(app.tabs.tab(tab, "text") == "Device Setup" for tab in app.tabs.tabs()))
+
+    def test_delete_and_restore_reading_preserves_note_and_session(self):
+        from bp_app.deleted_readings import list_deleted_readings
+        from bp_app.sessions import assign_readings, change_session_status, create_session, load_session_workspace
+
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            database = data / "readings.sqlite3"
+            timestamp = "2026-01-01 10:00:00"
+            archive_readings(database, [(timestamp, 120, 80, 70, 0, 0)])
+            session = create_session(database, "2026-01-01", "morning")
+            assign_readings(database, session, [timestamp])
+            change_session_status(database, load_session_workspace(database)[0][0], "completed")
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            app = ReadingDisplay(root, data, data, database)
+            app.tabs.select(app.history_tab)
+            root.update()
+            app.table.selection_set(app.table.get_children()[0])
+            root.update()
+            app.note_entry.insert("1.0", "Keep this note")
+            root.update()
+            with patch("bp_app.display.messagebox.askyesnocancel", return_value=None):
+                app.delete_reading_button.invoke()
+            self.assertEqual(len(load_archive(database)), 1)
+            with (
+                patch("bp_app.display.messagebox.askyesnocancel", return_value=True),
+                patch("bp_app.display.messagebox.askyesno", return_value=True) as confirm,
+            ):
+                app.delete_reading_button.invoke()
+            self.assertIn("last reading", confirm.call_args.args[1])
+            self.assertEqual(load_archive(database), [])
+            self.assertEqual(load_session_workspace(database), ((), ()))
+            self.assertEqual(len(list_deleted_readings(database)), 1)
+
+            app.recently_deleted_button.invoke()
+            dialog = app.deleted_readings_dialog
+            root.update()
+            dialog.table.selection_set(dialog.table.get_children()[0])
+            dialog.restore_button.invoke()
+            root.update()
+            self.assertEqual(len(app.table.get_children()), 1)
+            self.assertEqual(load_note(database, timestamp).text, "Keep this note")
+            restored_session = load_session_workspace(database)[0][0]
+            self.assertEqual((restored_session.session_id, restored_session.status, restored_session.reading_count),
+                             (session, "completed", 1))
+            self.assertEqual(list_deleted_readings(database), ())
+            dialog.destroy()
 
     def test_history_shows_both_and_unrecognized_device_flags(self):
         with tempfile.TemporaryDirectory() as folder:

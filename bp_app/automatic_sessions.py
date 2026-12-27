@@ -108,9 +108,9 @@ def assign_new_device_readings(connection, added):
         wake, _ = tracking_bounds(timestamp, settings.wake_time, settings.bed_time)
         candidates = connection.execute(
             """SELECT s.session_id, s.status, MIN(r.datetime), s.session_date, a.wake_time, a.bed_time
-               FROM automatic_sessions a JOIN sessions s ON s.session_id = a.session_id
+               FROM automatic_sessions a JOIN active_sessions s ON s.session_id = a.session_id
                JOIN session_readings sr ON sr.session_id = s.session_id
-               JOIN readings r ON r.reading_id = sr.reading_id
+               JOIN active_readings r ON r.reading_id = sr.reading_id
                GROUP BY s.session_id
                HAVING SUM(CASE WHEN r.datetime BETWEEN ? AND ? THEN 1 ELSE 0 END) > 0""",
             ((timestamp - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"),

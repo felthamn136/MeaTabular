@@ -43,12 +43,14 @@ class SessionViewTests(unittest.TestCase):
         self.view.start_button.invoke()
         self.root.update()
         morning = int(self.view.sessions_table.selection()[0])
+        self.assertIn("No measurements", self.view.selection_text.get())
         reading = str(next(iter(self.view.readings)))
         self.view.readings_table.selection_set(reading)
         self.view.assign_button.invoke()
         self.root.update()
         self.assertEqual(len(list_session_readings(self.database, "morning")), 1)
         self.assertIn("Single reading", self.view.summary_table.item(str(morning), "values")[-1])
+        self.assertIn("Single reading: 130/80 mmHg, pulse 65 bpm", self.view.selection_text.get())
 
         self.view.finish_button.invoke()
         self.root.update()
@@ -60,6 +62,7 @@ class SessionViewTests(unittest.TestCase):
         self.view.resume_button.invoke()
         self.view.unassign_button.invoke()
         self.assertEqual(len(list_session_readings(self.database, "morning")), 0)
+        self.assertIn("No measurements", self.view.selection_text.get())
         self.view.assign_button.invoke()
         self.assertEqual(len(list_session_readings(self.database, "morning")), 1)
 

@@ -193,16 +193,24 @@ class ChartRenderingTests(unittest.TestCase):
                          [(130, 85, 2), (125, 75, 1), (135, 85, 1)])
         self.assertEqual([p.bpm for p in data.pulse], [70, 65, 75])
         details = draw_dashboard_chart(
-            canvas, 1000, 500, data, DASHBOARD_NORMAL_PALETTE, targets=Targets(110, 140, 65, 90),
+            canvas, 1000, 500, data, DASHBOARD_NORMAL_PALETTE, targets=Targets(140, 90),
         )
         self.assertEqual(len(canvas.find_withtag("chart-axis")), 1)
         self.assertEqual(len(canvas.find_withtag("pressure-pair")), 3)
         self.assertEqual(len(canvas.find_withtag("daily-point")), 9)
-        self.assertEqual(len(canvas.find_withtag("target-band")), 2)
+        self.assertFalse(canvas.find_withtag("target-band"))
+        self.assertEqual(len(canvas.find_withtag("target-line")), 2)
         self.assertEqual(canvas.itemcget(canvas.find_withtag("chart-title")[0], "text"),
                          "Blood pressure and pulse")
-        self.assertEqual(canvas.itemcget(canvas.find_withtag("systolic-target-band")[0], "fill"), "#dbeefa")
-        self.assertEqual(canvas.itemcget(canvas.find_withtag("diastolic-target-band")[0], "fill"), "#def3e3")
+        self.assertGreater(canvas.find_all().index(canvas.find_withtag("systolic-target-line")[0]),
+                           canvas.find_all().index(canvas.find_withtag("chart-grid")[-1]))
+        ticks = canvas.find_withtag("pressure-y-axis-tick")
+        low, high = (int(canvas.itemcget(item, "text")) for item in (ticks[0], ticks[-1]))
+        bottom, top = (canvas.coords(item)[1] for item in (ticks[0], ticks[-1]))
+        for name, value in (("systolic", 140), ("diastolic", 90)):
+            line = canvas.find_withtag(f"{name}-target-line")[0]
+            self.assertAlmostEqual(canvas.coords(line)[1],
+                                   bottom - (value - low) * (bottom - top) / (high - low))
         self.assertTrue(any("Daily average (2 readings)" in value and "130/85" in value
                             for value in details.values()))
         self.assertEqual(sum("No readings" in canvas.itemcget(item, "text")
@@ -261,10 +269,11 @@ class ChartRenderingTests(unittest.TestCase):
         data = daily_average_data(build_chart_data([], "7 Days", today=date(2026, 12, 25)))
         self.assertEqual(draw_dashboard_chart(canvas, 1000, 500, data, DASHBOARD_NORMAL_PALETTE), {})
         self.assertFalse(canvas.find_withtag("target-band"))
+        self.assertFalse(canvas.find_withtag("target-line"))
         self.assertTrue(any(canvas.itemcget(item, "text") == "No readings in this range"
                             for item in canvas.find_all() if canvas.type(item) == "text"))
         draw_dashboard_chart(canvas, 300, 200, data, DASHBOARD_NORMAL_PALETTE,
-                             targets=Targets(100, 140, 60, 90))
+                             targets=Targets(140, 90))
         axes = canvas.find_withtag("chart-axis")
         if axes:
             self.assertTrue(all(canvas.bbox(item)[3] < canvas.coords(axes[0])[1]
@@ -325,7 +334,7 @@ class ChartRenderingTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         canvas = tk.Canvas(root)
         for period in ("24 Hrs", "7 Days", "30 Days", "All Readings"):
-            for targets in (None, Targets(105, 150, 45, 95)):
+            for targets in (None, Targets(150, 45)):
                 with self.subTest(period=period, targets=targets):
                     data = build_chart_data([], period, today=date(2026, 12, 25))
                     draw_charts(canvas, 1000, 413, data, targets=targets)
@@ -403,7 +412,7 @@ class ChartRenderingTests(unittest.TestCase):
         for left, right in zip(labels, labels[1:]):
             self.assertLess(canvas.bbox(left)[2], canvas.bbox(right)[0])
 
-    def test_target_bands_follow_bounds_and_do_not_change_pulse_scale(self):
+    def test_reference_lines_follow_values_and_do_not_change_pulse_scale(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -415,7 +424,7 @@ class ChartRenderingTests(unittest.TestCase):
         pulse_ticks = [
             canvas.itemcget(item, "text") for item in canvas.find_withtag("pulse-y-axis-tick")
         ]
-        targets = Targets(105, 150, 45, 95)
+        targets = Targets(150, 45)
         draw_charts(canvas, 1000, 600, data, targets=targets)
         self.assertFalse(canvas.find_withtag("target-value"))
         ticks = canvas.find_withtag("pressure-y-axis-tick")
@@ -426,38 +435,35 @@ class ChartRenderingTests(unittest.TestCase):
         bottom, top = (canvas.coords(item)[1] for item in (ticks[0], ticks[-1]))
         self.assertLessEqual(low, 45)
         self.assertGreaterEqual(high, 150)
-        for name, lower, upper in (("systolic", 105, 150), ("diastolic", 45, 95)):
-            item = canvas.find_withtag(f"{name}-target-band")[0]
-            left, y_upper, right, y_lower = canvas.coords(item)
+        self.assertFalse(canvas.find_withtag("target-band"))
+        for name, value in (("systolic", 150), ("diastolic", 45)):
+            reference = canvas.find_withtag(f"{name}-target-line")
+            self.assertEqual(len(reference), 1)
+            left, y, right, _ = canvas.coords(reference[0])
             self.assertEqual((left, right), (230, 975))
-            self.assertAlmostEqual(y_upper, bottom - (upper - low) * (bottom - top) / (high - low))
-            self.assertAlmostEqual(y_lower, bottom - (lower - low) * (bottom - top) / (high - low))
-            boundaries = canvas.find_withtag(f"{name}-target-boundary")
-            self.assertEqual(len(boundaries), 2)
-            self.assertTrue(all(top <= canvas.coords(line)[1] <= bottom for line in boundaries))
-            self.assertLess(canvas.find_all().index(item), canvas.find_all().index(canvas.find_withtag(f"{name}-series")[0]))
+            self.assertAlmostEqual(y, bottom - (value - low) * (bottom - top) / (high - low))
+            self.assertLess(canvas.find_all().index(reference[0]),
+                            canvas.find_all().index(canvas.find_withtag(f"{name}-series")[0]))
         self.assertNotEqual(
-            canvas.itemcget(canvas.find_withtag("systolic-target-boundary")[0], "dash"),
-            canvas.itemcget(canvas.find_withtag("diastolic-target-boundary")[0], "dash"),
+            canvas.itemcget(canvas.find_withtag("systolic-target-line")[0], "dash"),
+            canvas.itemcget(canvas.find_withtag("diastolic-target-line")[0], "dash"),
         )
         self.assertEqual(
             [canvas.itemcget(item, "text") for item in canvas.find_withtag("target-legend")],
-            ["Systolic range", "Diastolic range"],
+            ["Systolic reference", "Diastolic reference"],
         )
         for label in canvas.find_withtag("target-legend"):
             for tick in ticks:
                 left, top, right, bottom = canvas.bbox(label)
                 tick_left, tick_top, tick_right, tick_bottom = canvas.bbox(tick)
                 self.assertTrue(right < tick_left or tick_right < left or bottom < tick_top or tick_bottom < top)
-        draw_charts(canvas, 1000, 600, data, dyslexia=True, targets=Targets(80, 120, 70, 100))
-        overlap = canvas.find_withtag("target-overlap")
-        self.assertEqual(len(overlap), 1)
-        fills = {canvas.itemcget(item, "fill") for item in canvas.find_withtag("target-band")}
-        self.assertNotIn(canvas.itemcget(overlap[0], "fill"), fills)
+        draw_charts(canvas, 1000, 600, data, dyslexia=True, targets=Targets(120, 70))
+        self.assertEqual(len(canvas.find_withtag("target-line")), 2)
+        self.assertFalse(canvas.find_withtag("target-overlap"))
         self.assertEqual(canvas.cget("background").lower(), "#faf8f5")
         draw_charts(canvas, 1000, 600, data)
         self.assertFalse(canvas.find_withtag("target-band"))
-        self.assertFalse(canvas.find_withtag("target-boundary"))
+        self.assertFalse(canvas.find_withtag("target-line"))
         self.assertFalse(canvas.find_withtag("target-overlap"))
         self.assertFalse(canvas.find_withtag("target-value"))
 
@@ -468,14 +474,14 @@ class ChartRenderingTests(unittest.TestCase):
         canvas = tk.Canvas(root)
         data = build_chart_data([], "1 day", today=date(2026, 12, 25))
         value = 9223372036854775807
-        draw_charts(canvas, 1000, 600, data, targets=Targets(value, value, value, value))
+        draw_charts(canvas, 1000, 600, data, targets=Targets(value, value - 1))
         ticks = canvas.find_withtag("pressure-y-axis-tick")
         low, high = (int(canvas.itemcget(item, "text").split()[0]) for item in (ticks[0], ticks[-1]))
         bottom, top = (canvas.coords(item)[1] for item in (ticks[0], ticks[-1]))
         self.assertLess(low, value)
         self.assertGreater(high, value)
         for name in ("systolic", "diastolic"):
-            boundaries = canvas.find_withtag(f"{name}-target-boundary")
+            boundaries = canvas.find_withtag(f"{name}-target-line")
             self.assertEqual(len(boundaries), 1)
             self.assertTrue(top <= canvas.coords(boundaries[0])[1] <= bottom)
         empty_labels = [
@@ -503,16 +509,17 @@ class ChartRenderingTests(unittest.TestCase):
             self.assertLess(top, (y1 + y2) / 2)
             self.assertLess((y1 + y2) / 2, bottom)
 
-    def test_narrow_chart_keeps_target_bands_without_range_labels(self):
+    def test_narrow_chart_keeps_reference_lines_without_value_labels(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
         canvas = tk.Canvas(root)
         data = build_chart_data([], "1 day", today=date(2026, 12, 25))
         value = 9223372036854775807
-        draw_charts(canvas, 300, 600, data, dyslexia=True, targets=Targets(value, value, value, value))
+        draw_charts(canvas, 300, 600, data, dyslexia=True, targets=Targets(value, value - 1))
         self.assertFalse(canvas.find_withtag("target-value"))
-        self.assertEqual(len(canvas.find_withtag("target-band")), 2)
+        self.assertFalse(canvas.find_withtag("target-band"))
+        self.assertEqual(len(canvas.find_withtag("target-line")), 2)
         self.assertEqual(len(canvas.find_withtag("target-legend")), 2)
 
     def test_dyslexia_style_applies_to_empty_charts(self):

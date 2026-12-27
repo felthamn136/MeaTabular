@@ -19,8 +19,11 @@ from PIL import Image, ImageDraw, ImageTk
 
 from .dashboard import DEFAULT_LINE_STYLE, Dashboard, WrappingFrame
 from .appearance import DARK_TEXT, Appearance, apply_current_appearance, center_window, load_dark_mode, save_dark_mode
+from .automatic_sessions_view import AutomaticSessionEditor
 from .csv_import_view import CSVImportDialog
 from .date_picker import DatePicker, format_custom_date
+from .deleted_readings import delete_reading, reading_to_delete
+from .deleted_readings_view import DeletedReadingsDialog
 from .device_connection import (
     DEFAULT_MODEL, DEVICE_MODELS, DeviceSelection, load_device_selection, save_device_selection,
     scan_bluetooth_devices, validate_device_selection,
@@ -35,6 +38,7 @@ from .omblepy_adapter import pair_device
 from .readings import FIELDS, measurement_warnings
 from .report_view import ReportDialog
 from .service import transfer_readings
+from .scrolling import bind_canvas_scrolling
 from .session_view import MeasurementSessions
 from .sessions import list_session_readings
 from .settings import Settings
@@ -300,7 +304,8 @@ class SyncDialog(tk.Toplevel):
         ttk.Label(content, textvariable=self.status, wraplength=430, justify="left").pack(anchor="w")
         actions = ttk.Frame(content)
         actions.pack(anchor="e", pady=(14, 0))
-        self.start_button = ttk.Button(actions, text="Start synchronisation", command=start)
+        self.start_button = ttk.Button(
+            actions, text="Start synchronisation", command=start, style="DashboardPrimary.TButton")
         self.start_button.pack(side="left", padx=(0, 8))
         self.log_button = ttk.Button(actions, text="View error log", command=view_log)
         self.log_button.pack(side="left", padx=(0, 8))
@@ -411,6 +416,7 @@ class ReadingDisplay:
         self.sync_log_dialog: Optional[SyncLogDialog] = None
         self.manual_entry_dialog = None
         self.csv_import_dialog = None
+        self.deleted_readings_dialog = None
         self.assessment_dialog = None
         self.monitoring_protocol_dialog = None
         self.help_window = None
@@ -473,8 +479,21 @@ class ReadingDisplay:
             self.tabs, self.database, self.appearance.dark, self.change_appearance, self.dashboard.brand_image,
         )
         self.add_icon_tab(self.settings, "Settings", "settings")
-        transfer = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
-        self.add_icon_tab(transfer, "Device Setup", "device")
+        self.device_tab = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
+        self.add_icon_tab(self.device_tab, "Device Setup", "device")
+        self.device_canvas = tk.Canvas(self.device_tab, highlightthickness=0, background="#f3f6fa")
+        device_scroll = ttk.Scrollbar(self.device_tab, orient="vertical", command=self.device_canvas.yview)
+        self.device_canvas.configure(yscrollcommand=device_scroll.set)
+        device_scroll.pack(side="right", fill="y")
+        self.device_canvas.pack(side="left", fill="both", expand=True)
+        device_content = ttk.Frame(self.device_canvas, style="Dashboard.TFrame")
+        device_window = self.device_canvas.create_window(0, 0, window=device_content, anchor="nw")
+        self.device_canvas.bind(
+            "<Configure>", lambda event: self.device_canvas.itemconfigure(device_window, width=event.width)
+        )
+        device_content.bind(
+            "<Configure>", lambda _event: self.device_canvas.configure(scrollregion=self.device_canvas.bbox("all"))
+        )
         self.about = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
         self.add_icon_tab(self.about, "About", "about")
         self.build_about()
@@ -552,7 +571,7 @@ class ReadingDisplay:
         self.note_cancel_button.pack(side="left", padx=(0, 8))
         self.note_delete_button = ttk.Button(
             note_buttons, text="Delete Note", state="disabled", command=self.delete_current_note,
-            style="Dashboard.TButton",
+            style="DashboardPrimary.TButton",
         )
         self.note_delete_button.pack(side="left")
 
@@ -562,6 +581,18 @@ class ReadingDisplay:
         details_label = ttk.Label(details, textvariable=self.selected_details, style="DashboardCard.TLabel", justify="left")
         details_label.pack(fill="x")
         details.bind("<Configure>", lambda event: details_label.configure(wraplength=max(1, event.width - 18)))
+        reading_actions = WrappingFrame(details, style="DashboardCard.TFrame", gap=8)
+        reading_actions.pack(fill="x", pady=(5, 0))
+        self.delete_reading_button = ttk.Button(
+            reading_actions, text="Delete selected reading", command=self.delete_selected_reading,
+            style="DashboardPrimary.TButton",
+        )
+        reading_actions.add(self.delete_reading_button)
+        self.recently_deleted_button = ttk.Button(
+            reading_actions, text="Recently Deleted", command=self.open_deleted_readings,
+            style="DashboardPrimary.TButton",
+        )
+        reading_actions.add(self.recently_deleted_button)
 
         table_frame = ttk.Frame(history, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
         table_frame.pack(fill="both", expand=True, pady=(2, 0))
@@ -583,7 +614,8 @@ class ReadingDisplay:
         self.table.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
 
-        controls = ttk.Frame(transfer, padding=(10, 8), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        controls = ttk.Frame(device_content, padding=(10, 8), style="DashboardCard.TFrame",
+                             relief="solid", borderwidth=1)
         controls.pack(fill="x", pady=(0, 8))
         ttk.Label(controls, text="DEVICE CONNECTION", style="DashboardMuted.TLabel").grid(
             row=0, column=0, columnspan=3, sticky="w", pady=(0, 5))
@@ -621,7 +653,7 @@ class ReadingDisplay:
                                       wraplength=400, justify="left")
         device_name_label.grid(row=5, column=1, sticky="ew", padx=8)
         device_name_label.bind("<Configure>", lambda event: device_name_label.configure(
-            wraplength=max(1, event.width)), add="+")
+            wraplength=max(1, event.width - 4)), add="+")
         ttk.Label(controls, text="Omblepy folder", style="DashboardMuted.TLabel").grid(
             row=6, column=0, sticky="w", pady=(8, 0))
         self.folder_entry = ttk.Entry(controls, textvariable=self.folder)
@@ -643,11 +675,12 @@ class ReadingDisplay:
         )
         device_status_label.grid(row=7, column=0, columnspan=2, rowspan=2, sticky="ew", pady=(10, 0))
         device_status_label.bind("<Configure>", lambda event: device_status_label.configure(
-            wraplength=max(1, event.width)), add="+")
+            wraplength=max(1, event.width - 4)), add="+")
         controls.bind("<Configure>", lambda event: transfer_intro.configure(
             wraplength=max(1, event.width - 22)), add="+")
         controls.columnconfigure(1, weight=1)
-        safety = ttk.Frame(transfer, padding=(10, 8), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        safety = ttk.Frame(device_content, padding=(10, 8), style="DashboardCard.TFrame",
+                           relief="solid", borderwidth=1)
         safety.pack(fill="x")
         ttk.Label(safety, text="BEFORE CONNECTING", style="DashboardMuted.TLabel").pack(anchor="w", pady=(0, 5))
         safety_guidance = ttk.Label(
@@ -660,6 +693,9 @@ class ReadingDisplay:
         safety_guidance.pack(fill="x")
         safety.bind("<Configure>", lambda event: safety_guidance.configure(
             wraplength=max(1, event.width - 22)), add="+")
+        self.automatic_settings = AutomaticSessionEditor(device_content, self.database)
+        self.automatic_settings.pack(fill="x", pady=(8, 0))
+        bind_canvas_scrolling(self.device_canvas, device_content)
         ttk.Label(root, textvariable=self.status, padding=10).pack(fill="x")
         apply_current_appearance(root)
 
@@ -669,7 +705,7 @@ class ReadingDisplay:
         except (OSError, sqlite3.Error, ValueError) as exc:
             self.status.set("Could not load the readings database.")
             self.dashboard.summary_text.set("Could not load readings. Reopen Dashboard to retry.")
-            self.dashboard.target_status.set("Personal ranges unavailable; reopen Dashboard to retry.")
+            self.dashboard.target_status.set("Agreed values unavailable; reopen Dashboard to retry.")
             messagebox.showerror("Could not load readings", str(exc), parent=self.root)
         else:
             self.status.set(f"Showing {shown} of {len(rows)} saved readings. Activate the monitor when ready.")
@@ -822,7 +858,7 @@ class ReadingDisplay:
             self.dashboard.palette_name, DEFAULT_LINE_STYLE, self.dashboard.active_display_mode,
             assessment,
             daily_averages=self.dashboard.show_daily_averages.get(),
-            show_ranges=self.dashboard.show_target_bands.get(),
+            show_ranges=self.dashboard.show_target_lines.get(),
         )
         if parent is not self.root:
             report = self.report_dialog
@@ -991,6 +1027,65 @@ class ReadingDisplay:
                 + " Verify the original; this is not a diagnosis."
             )
 
+    def delete_selected_reading(self):
+        if self.busy:
+            messagebox.showinfo("Transfer in progress", "Wait for the transfer to finish.", parent=self.root)
+            return
+        if not self.note_snapshot or self.table.selection() != (self.note_item,):
+            messagebox.showerror("Could not delete reading", "Select a reading first.", parent=self.root)
+            return
+        if not self.confirm_note_changes():
+            return
+        try:
+            candidate = reading_to_delete(self.database, self.note_timestamp)
+            if candidate.reading_id != self.note_snapshot.reading_id:
+                raise ValueError("The reading changed. Refresh Measurement History and try again.")
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            messagebox.showerror("Could not delete reading", str(exc), parent=self.root)
+            return
+        impact = ""
+        if candidate.session_id is not None:
+            impact = (
+                "This is the last reading in its session. The session will be removed from view."
+                if candidate.session_count == 1 else
+                "Its session will be updated and its averages recalculated."
+            )
+        if not messagebox.askyesno(
+            "Delete reading",
+            f"Delete {candidate.timestamp}: {candidate.systolic}/{candidate.diastolic} mmHg, "
+            f"pulse {candidate.pulse} bpm?\n\n{impact}\n\n"
+            "The reading and its saved note can be restored from Recently Deleted. "
+            "Existing exported reports will not change.",
+            parent=self.root,
+        ):
+            return
+        try:
+            delete_reading(self.database, candidate)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            messagebox.showerror("Could not delete reading", str(exc), parent=self.root)
+            return
+        if self.refresh_history():
+            self.status.set("Reading deleted. Restore it from Recently Deleted if needed.")
+        self.dashboard.refresh()
+
+    def open_deleted_readings(self):
+        if self.busy:
+            messagebox.showinfo("Transfer in progress", "Wait for the transfer to finish.", parent=self.root)
+            return
+        if not self.confirm_note_changes():
+            return
+        if self.deleted_readings_dialog is not None and self.deleted_readings_dialog.winfo_exists():
+            self.deleted_readings_dialog.lift()
+            return
+        self.deleted_readings_dialog = DeletedReadingsDialog(
+            self.root, self.database, center_window, self.deleted_reading_restored,
+        )
+
+    def deleted_reading_restored(self):
+        if self.refresh_history():
+            self.status.set("Reading restored.")
+        self.dashboard.refresh()
+
     def restore_note_selection(self):
         if self.note_item and self.table.exists(self.note_item):
             self.table.selection_set(self.note_item)
@@ -1107,6 +1202,9 @@ class ReadingDisplay:
         if self.active_tab == str(self.settings) and not self.settings.confirm_changes():
             self.tabs.select(self.active_tab)
             return
+        if self.active_tab == str(self.device_tab) and not self.automatic_settings.confirm_changes():
+            self.tabs.select(self.active_tab)
+            return
         self.active_tab = selected
         if selected == str(self.dashboard):
             self.dashboard.refresh()
@@ -1118,6 +1216,8 @@ class ReadingDisplay:
             self.medication_register.refresh()
         elif selected == str(self.settings):
             self.settings.open()
+        elif selected == str(self.device_tab):
+            self.automatic_settings.reload()
 
     def open_help(self):
         if self.help_window is not None and self.help_window.winfo_exists():
@@ -1537,6 +1637,8 @@ class ReadingDisplay:
         if not self.confirm_note_changes():
             return
         if not self.settings.confirm_changes():
+            return
+        if not self.automatic_settings.confirm_changes():
             return
         dialog = getattr(self, "report_dialog", None)
         if dialog is not None and dialog.winfo_exists() and not dialog.close():

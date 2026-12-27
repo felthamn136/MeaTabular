@@ -16,6 +16,7 @@ from bp_app.paths import prepare_database_path
 from bp_app.schema import initialize_database, validate_current_database, validate_session_schema
 from bp_app.sessions import assign_readings, change_session_status, create_session, load_session_workspace
 from bp_app.storage import archive_readings
+from tests import remove_recoverable_readings_schema
 
 
 def reading(timestamp):
@@ -157,6 +158,8 @@ class AutomaticSessionTests(unittest.TestCase):
         assign_readings(self.database, session, ["2026-01-01 08:00:00"])
         with closing(sqlite3.connect(self.database)) as connection:
             with connection:
+                connection.execute("DROP TABLE agreed_targets")
+                remove_recoverable_readings_schema(connection)
                 connection.execute("DROP TABLE automatic_sessions")
                 connection.execute("DROP TABLE automatic_session_settings")
                 connection.execute("PRAGMA user_version = 11")
@@ -179,6 +182,8 @@ class AutomaticSessionTests(unittest.TestCase):
         database = legacy / "readings.sqlite3"
         archive_readings(database, [reading("2026-01-01 08:00:00")])
         with closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("DROP TABLE agreed_targets")
+            remove_recoverable_readings_schema(connection)
             connection.execute("DROP TABLE automatic_sessions")
             connection.execute("DROP TABLE automatic_session_settings")
             connection.execute("PRAGMA user_version = 11")

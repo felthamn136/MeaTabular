@@ -14,6 +14,7 @@ DARK_TEXT = "#f1f3f4"
 DARK_DISABLED = "#aeb4bc"
 DARK_SELECT = "#365f8a"
 DARK_THEME = "MeaTabularDark"
+LIGHT_THEME = "MeaTabularLight"
 
 
 def load_dark_mode(path):
@@ -78,7 +79,7 @@ class Appearance:
         self.root = root
         self.heading_font = heading_font
         self.style = ttk.Style(root)
-        self.light_theme = self.style.theme_use()
+        self.light_theme = LIGHT_THEME
         self.dark = False
         self.original_colors = weakref.WeakKeyDictionary()
         self.dropdown_colors = weakref.WeakKeyDictionary()
@@ -88,10 +89,40 @@ class Appearance:
             for option in ("background", "foreground", "selectbackground", "selectforeground")
         }
         sample.destroy()
+        if LIGHT_THEME not in self.style.theme_names():
+            self.style.theme_create(LIGHT_THEME, parent="clam")
         if DARK_THEME not in self.style.theme_names():
             self.style.theme_create(DARK_THEME, parent="clam")
+        self.style.theme_use(LIGHT_THEME)
+        self.configure_light_theme()
         self.configure_dashboard_styles(False)
         root.bind_all("<Map>", self.on_map, add="+")
+
+    def configure_light_theme(self):
+        style = self.style
+        style.configure(".", background="#f3f6fa", foreground="#203550", fieldbackground="#ffffff")
+        style.configure("TFrame", background="#f3f6fa")
+        style.configure("TLabel", background="#f3f6fa", foreground="#203550")
+        style.configure("TLabelframe", background="#f3f6fa", foreground="#203550")
+        style.configure("TLabelframe.Label", background="#f3f6fa", foreground="#203550", font=self.heading_font)
+        style.configure("TButton", background="#ffffff", foreground="#203550", bordercolor="#b8c5d2",
+                        padding=(7, 3))
+        style.map("TButton", background=[("disabled", "#edf1f5"), ("active", "#e7f0f7")],
+                  foreground=[("disabled", "#707880")])
+        style.configure("TCheckbutton", background="#f3f6fa", foreground="#203550")
+        style.map("TCheckbutton", background=[("active", "#f3f6fa")], foreground=[("disabled", "#707880")],
+                  indicatorbackground=[("disabled", "#edf1f5"), ("selected", "#286d90")],
+                  indicatorforeground=[("disabled", "#707880"), ("selected", "#ffffff")])
+        style.configure("TEntry", fieldbackground="#ffffff", foreground="#203550")
+        for name in ("TCombobox", "TSpinbox"):
+            style.configure(name, fieldbackground="#ffffff", background="#f3f6fa",
+                            foreground="#203550", arrowcolor="#60748b")
+            style.map(name, fieldbackground=[("readonly", "#ffffff"), ("disabled", "#edf1f5")],
+                      foreground=[("disabled", "#707880")])
+        style.configure("Treeview", background="#ffffff", fieldbackground="#ffffff", foreground="#203550",
+                        rowheight=27)
+        style.map("Treeview", background=[("selected", "#dceafa")], foreground=[("selected", "#17365b")])
+        style.configure("Treeview.Heading", background="#eaf2fc", foreground="#203550")
 
     def configure_dashboard_styles(self, dark):
         background = DARK_BACKGROUND if dark else "#f3f6fa"
@@ -100,11 +131,13 @@ class Appearance:
         muted = DARK_DISABLED if dark else "#60748b"
         style = self.style
         style.configure("Dashboard.TFrame", background=background)
-        style.configure("DashboardCard.TFrame", background=surface)
+        border = "#555b64" if dark else "#dce4ec"
+        style.configure("DashboardCard.TFrame", background=surface, bordercolor=border,
+                        lightcolor=border, darkcolor=border)
         style.configure("DashboardCard.TLabel", background=surface, foreground=foreground)
         style.configure("DashboardMuted.TLabel", background=surface, foreground=muted)
         style.configure("SettingsCard.TLabelframe", background=surface, foreground=foreground,
-                        relief="solid", borderwidth=1)
+                        relief="solid", borderwidth=1, bordercolor=border, lightcolor=border, darkcolor=border)
         style.configure("SettingsCard.TLabelframe.Label", background=surface, foreground=foreground,
                         font=self.heading_font)
         style.configure("DashboardCard.TCheckbutton", background=surface, foreground=foreground)
@@ -112,8 +145,11 @@ class Appearance:
                   foreground=[("disabled", DARK_DISABLED if dark else "#707880")])
         style.configure("Dashboard.TButton", padding=(7, 3))
         style.configure("DashboardPrimary.TButton", padding=(7, 3),
-                        background="#365f8a" if dark else "#eaf2fc",
-                        foreground=DARK_TEXT if dark else "#164d8c")
+                        background="#365f8a" if dark else "#286d90", foreground="#ffffff")
+        style.map("DashboardPrimary.TButton",
+                  background=[("disabled", DARK_BACKGROUND if dark else "#edf1f5"),
+                              ("active", "#4b79a5" if dark else "#205c7b")],
+                  foreground=[("disabled", DARK_DISABLED if dark else "#707880")])
         style.configure("DashboardBrand.TLabel", background=background, foreground=DARK_TEXT if dark else "#17365b",
                         font=("TkDefaultFont", 12, "bold"))
         style.configure("History.Treeview", background=surface, fieldbackground=surface, foreground=foreground,
@@ -144,6 +180,19 @@ class Appearance:
                   foreground=[("selected", DARK_TEXT if dark else "#17365b")])
         style.configure("Popup.Treeview.Heading", background=DARK_SURFACE if dark else "#eaf2fc",
                         foreground=foreground)
+        timer = "#393d45" if dark else "#f7f9fc"
+        breathing = "#234344" if dark else "#d9eeec"
+        breathing_text = DARK_TEXT if dark else "#173238"
+        safety = "#4b4027" if dark else "#fff9ee"
+        safety_text = "#fff1c8" if dark else "#5a4a2d"
+        for name, color in (("ProtocolTimer", timer), ("ProtocolBreathing", breathing)):
+            style.configure(f"{name}.TFrame", background=color)
+            style.configure(f"{name}.TLabel", background=color,
+                            foreground=breathing_text if name == "ProtocolBreathing" else foreground)
+        style.configure("ProtocolSafety.TLabel", background=safety, foreground=safety_text)
+        style.configure("ProtocolHeading.TLabel", background=background, foreground=foreground,
+                        font=("TkDefaultFont", 14, "bold"))
+        style.configure("ProtocolMuted.TLabel", background=background, foreground=muted)
 
     def apply_popup_tree(self, widget):
         self.apply_popup_widget(widget)
@@ -188,7 +237,9 @@ class Appearance:
                   foreground=[("disabled", DARK_DISABLED)])
         style.configure("TCheckbutton", background=DARK_BACKGROUND, foreground=DARK_TEXT)
         style.map("TCheckbutton", background=[("active", DARK_BACKGROUND)],
-                  foreground=[("disabled", DARK_DISABLED)])
+                  foreground=[("disabled", DARK_DISABLED)],
+                  indicatorbackground=[("disabled", DARK_BACKGROUND), ("selected", DARK_SELECT)],
+                  indicatorforeground=[("disabled", DARK_DISABLED), ("selected", "#ffffff")])
         style.configure("TEntry", fieldbackground=DARK_SURFACE, foreground=DARK_TEXT, insertcolor=DARK_TEXT)
         style.map("TEntry", fieldbackground=[("disabled", "#282b30")],
                   foreground=[("disabled", DARK_DISABLED)])
@@ -216,7 +267,7 @@ class Appearance:
         if dark:
             self.configure_dark_theme()
         else:
-            self.style.configure("TLabelframe.Label", font=self.heading_font)
+            self.configure_light_theme()
         self.configure_dashboard_styles(dark)
         self.dark = dark
         for option, value in self.listbox_colors().items():

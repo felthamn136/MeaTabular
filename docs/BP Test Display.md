@@ -54,12 +54,21 @@ then select **Apply**. Both dates are inclusive, and custom ranges can include
 future-dated readings. The active range stays unchanged until you apply a
 valid selection. Use the scrollbars to browse the readings.
 
+To remove a reading, select it and choose **Delete selected reading**. Check
+the measurement and session impact before confirming. Its saved note is kept
+for recovery. Session averages update; if no readings remain, the session
+disappears until a reading is restored. Choose **Recently Deleted** to restore
+a reading, its note and its original session assignment. Deleted readings stay
+there until restored and are not reimported from the monitor or CSV. A session
+with deleted readings must have them restored before the session itself can be
+deleted. Previously exported reports do not change.
+
 The **Dashboard** defaults to the last seven calendar days, daily averages,
-Normal Vision, and personal ranges shown when saved. The
+Normal Vision, and reference lines shown when agreed values are saved. The
 combined chart pairs systolic and diastolic markers on the left-hand mmHg axis;
-the dashed pulse line uses the right-hand bpm axis. The two shaded bands show
-the saved systolic and diastolic ranges, not pulse ranges. If ranges are not
-saved, their toggle is disabled until they are available.
+the dashed pulse line uses the right-hand bpm axis. Two differently coloured
+and dashed lines mark the agreed systolic and diastolic values. They are visual
+references, not a diagnosis. If values are not saved, their toggle is disabled.
 
 With **Daily averages** selected, each day's point averages all included
 readings equally. Days without readings have no point, and the lines do not
@@ -84,7 +93,7 @@ months as appropriate, with labels reduced when needed to fit. For daily
 averages over up to seven days, labels also identify empty days and reading
 counts when space permits. The two vertical axes use rounded intervals and
 expand for all displayed readings and, for blood pressure, visible personal
-ranges.
+reference values.
 
 With daily averages cleared, outside the 30 Days preset hover over a raw dot for
 its date, time and reading. Blood pressure and hover Bpm are rounded to the
@@ -123,7 +132,7 @@ and diastolic below 60. The remaining area is green. The axes use the chart's
 
 **The chart colours alone do not identify every potentially low reading:** a
 reading with either number low may appear outside the purple block. The adjacent
-table uses the following general adult guide, not personal ranges in Settings,
+table uses the following general adult guide, not agreed values in Settings,
 and considers either number:
 
 - **Low**: systolic below 90 or diastolic below 60 mmHg.
@@ -164,10 +173,20 @@ and PDF reports are unchanged. Native operating-system dialogs use the system
 appearance.
 
 In **Settings**, scroll down to reach all sections when the window is smaller.
-Enter systolic lower and upper and diastolic lower and upper
-personal range limits in mmHg, then select **Save Ranges**. All four fields
-require positive whole numbers, and each lower value must be no greater than its upper
-value. There are no default ranges; use values agreed with your clinician.
+At narrow widths, agreed values appear above GP details.
+Enter the agreed systolic and diastolic values in mmHg, then select **Save
+Values**. Both must be positive whole numbers; systolic must exceed diastolic.
+There are no defaults; use values agreed with your clinician. Previous four-limit
+ranges are retained and shown for reference, but are not automatically converted.
+Enter the agreed values before using the reference lines or generating a report.
+
+**Age-based guidance** displays general NICE NG136 treatment-monitoring
+targets for adults aged 18-79 or 80 and over. Enter an age and select **Show
+guidance**. Home figures apply to an average, not a single reading; the figures
+are not diagnostic thresholds or individual advice. Guidance may differ with
+other conditions, frailty or pregnancy. Discuss your own targets with your
+clinician. The age is not saved and this option does not change agreed values,
+the chart reference lines or reports.
 
 In **Personal details**, enter the patient's identification and contact details.
 Fields marked * are required; date of birth must be a valid, non-future date in
@@ -207,7 +226,8 @@ Select the inclusive period and optional Statistics snapshot, medication registe
 patient-reported events (including event notes), observations, and measurement notes. The register reflects
 currently saved medications, including archived entries; event and measurement
 dates are filtered to the period. Session summaries use only explicitly
-assigned readings within that period. Verify patient and GP details and the
+assigned readings within that period, and identify whether each result is a
+single reading or an average. Verify patient and GP details and the
 entire preview before saving. Changing report options invalidates the preview;
 later database changes do not change it. The PDF is descriptive and is not a
 clinical assessment. Missing events do not imply non-compliance.
@@ -218,14 +238,18 @@ minutes, continues through the one-minute reading period and three more minutes,
 then prompts for the second reading and stops, normally at 09:00. Reset starts the process over. The app
 cannot detect actual readings: ensure they are at least one minute apart. The
 popup summarises NICE guidance; this specific timer sequence is a prompting aid,
-not a NICE requirement. The timer does not save readings.
+not a NICE requirement. Select **Show NICE home monitoring guidance (NG136)**
+to read the full guidance, and scroll the protocol window if needed. The timer
+does not save or detect readings; its action buttons remain below the scroll area.
 **Breathing guidance** is optional and independent of pink noise. During the
 first five minutes it displays settling and natural-breathing instructions,
 then a visual five-second in/out count, followed by normal breathing. Stop if
 uncomfortable; paced breathing may affect readings, so follow the clinician's
 instructions. **Spoken guidance** optionally reads stage instructions using a
 local Windows voice; the count is visual. Select an installed compatible voice
-by name and reported gender; availability varies and voices are not bundled.
+by name and reported gender. Both desktop and newer Windows voices are listed;
+availability varies and voices are not bundled. If one voice list cannot be
+loaded, the other remains available and an error is displayed.
 Voice changes take effect at the next spoken prompt. Reading prompts use speech
 when enabled and otherwise a chime; if speech fails, the chime is used instead.
 An audio error is displayed without stopping the timer or visual guidance. The
@@ -260,12 +284,12 @@ calendar dates of all loaded overnight assessment readings. Extend the report
 period by a day if an overnight reading falls after the assessment end date.
 If readings or sessions change before preview, reload and review the assessment.
 Closing the assessment discards its selection; a saved PDF remains a snapshot.
-Save valid personal blood-pressure ranges in Settings before generating a
+Save valid agreed blood-pressure values in Settings before generating a
 report. Reports cover at
 most one year; select 24 Hrs (today), 7 days, 30 days or an
 inclusive custom period. A landscape page shows the Dashboard's combined blood
 pressure and pulse chart using the report period and the Dashboard's display
-filter, accessibility palette, daily-average setting and personal-range
+filter, accessibility palette, daily-average setting and reference-line
 visibility. The 30-day preset always shows daily averages. Other pages remain
 portrait.
 
@@ -296,19 +320,17 @@ silently changing them.
 An existing version-8 database is backed up before upgrading.
 **Cancel Changes** reloads saved values. Leaving the tab or closing with
 unsaved edits prompts to save, discard or continue editing. If another window
-changes the ranges, saving reports a conflict and retains the unsaved entries;
-use **Cancel Changes** to reload. Ranges are stored in the readings database
+changes the values, saving reports a conflict and retains the unsaved entries;
+use **Cancel Changes** to reload. Values are stored in the readings database
 and the database is backed up before upgrading an existing version-3 database
 to add range storage.
 
-On the Dashboard, select **Show personal blood pressure ranges** to overlay
-the saved systolic and diastolic ranges on the blood-pressure chart. The bands have
-separate legend entries and boundary patterns, and the current range values
-are shown beside the checkbox; they do not affect the Bpm chart. The displayed
-limits are the current saved ranges applied to the
-entire selected date range, not a record of earlier ranges. The checkbox is
-unavailable until ranges are saved, and the dashboard reloads them when
-opened. A daily average can conceal individual readings outside the ranges.
+On the Dashboard, select **Show reference lines** to mark the agreed systolic
+and diastolic values. Each line has its own colour, dash pattern and legend
+entry, and the values are shown beside the checkbox. The lines do not affect
+the pulse scale and are not a diagnosis. Current values apply to
+the entire selected period, not a record of earlier values. The checkbox is
+unavailable until values are saved. A daily average can conceal individual readings.
 To see individual readings, clear **Daily averages** and choose a period other
 than 30 Days, or consult Measurement History.
 
@@ -359,7 +381,7 @@ the synchronisation window to inspect recent errors. The log is stored as
 error types and available system codes, but not measurements or raw device
 output. If the log cannot be written, the error window says so.
 The Dashboard refreshes when visible or reopened. Select **Refresh** to reload
-its readings and personal ranges manually without changing the current chart
+its readings and agreed values manually without changing the current chart
 settings or applied date range. Measurement History refreshes
 after a successful transfer, unless a note has unsaved edits. A transfer can
 also be started from **Device Setup**. The monitor must already be paired. If
@@ -548,8 +570,10 @@ readings. More than one session may be recorded on the same day. Manual and CSV
 readings and previously saved unassigned readings remain unassigned until
 selected; a reading can belong to at most one session.
 
-In Settings, enter usual wake and bed times in 24-hour HH:MM format and enable
-**Automatically assign new Bluetooth readings**. This is off until configured.
+In **Device Setup**, scroll to **Bluetooth session assignment**, enter usual
+wake and bed times in 24-hour HH:MM format, enable **Automatically assign new
+Bluetooth readings**, and select **Save**. This is off until configured.
+Unsaved changes prompt before leaving the tab or closing the application.
 The monitor's clock must be correct. Newly saved Bluetooth readings up to
 30 minutes apart form a burst, bounded by the tracking day beginning at wake
 time. A burst is morning if its first reading is less than six hours after
@@ -583,10 +607,11 @@ together and refresh again when the tab is opened. Original readings remain unch
 created before completion tracking was introduced are treated as in progress,
 because their previous completion state is unknown.
 
-Session summaries are descriptive only: they show no measurements, a single
-measurement, or the average of all assigned measurements. Blood pressure and
-pulse averages use whole-number rounding (halves away from zero), matching the
-Dashboard. Movement and irregular-heartbeat flags do not automatically exclude
+The selected session details and session summaries are descriptive only: they
+show no measurements, a single reading, or the average of all assigned
+measurements. Blood pressure and pulse averages use whole-number rounding
+(halves away from zero), matching the Dashboard. Movement and
+irregular-heartbeat flags do not automatically exclude
 readings. Concurrent session or assignment changes require a refresh before
 retrying; changes to a selection are applied together or not at all.
 
@@ -600,10 +625,16 @@ an older database, the application saves a verified backup alongside it:
 `readings.pre-manual-readings-<id>.sqlite3` when adding manual-entry provenance
 to a version-9 database, `readings.pre-csv-import-<id>.sqlite3` when
 adding CSV import provenance to a version-10 database, or
-`readings.pre-auto-sessions-<id>.sqlite3` when upgrading version 11.
+`readings.pre-auto-sessions-<id>.sqlite3` when upgrading version 11,
+`readings.pre-deleted-readings-<id>.sqlite3` when upgrading version 12, or
+`readings.pre-agreed-targets-<id>.sqlite3` when upgrading version 13.
 Both the
 database and backups contain health data. Unknown or newer database versions
 are rejected, so older application builds cannot open an upgraded database.
+Startup and user-backup checks also compare the database's safety-trigger and
+view definitions with the application's schema. Older databases are checked
+before migration. If a definition is unrecognized, preserve the database and
+seek help or restore a verified backup; the app does not repair it automatically.
 
 Notes are stored separately and linked to readings by `reading_id`. A note
 cannot be orphaned, and a reading with a note or note-audit history cannot be

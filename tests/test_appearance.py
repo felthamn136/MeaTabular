@@ -460,7 +460,7 @@ class AppearanceTests(unittest.TestCase):
         controls = (
             settings.backup_button, *settings.personal_details.entries, settings.personal_details.save_button,
             *settings.gp_details.entries, settings.gp_details.save_button, advisory,
-            *settings.entries, settings.save_button, settings.automatic_frame,
+            *settings.entries, settings.save_button,
         )
         for dark in (False, True):
             if settings.dark_mode.get() != dark:
@@ -471,10 +471,11 @@ class AppearanceTests(unittest.TestCase):
                     self.root.update()
                     self.assertEqual(settings.personal_details.cget("style"), "SettingsCard.TLabelframe")
                     self.assertEqual(settings.gp_details.cget("style"), "SettingsCard.TLabelframe")
-                    self.assertEqual(settings.automatic_frame.cget("style"), "SettingsCard.TLabelframe")
                     self.assertEqual(ttk.Style(self.root).lookup("SettingsCard.TLabelframe", "background"),
                                      DARK_SURFACE if dark else "#ffffff")
                     self.assertEqual(settings.compact, geometry == "800x600")
+                    if settings.compact:
+                        self.assertLess(settings.right.winfo_rooty(), settings.gp_details.winfo_rooty())
                     canvas = settings.canvas
                     canvas.yview_moveto(0)
                     self.root.update()
@@ -506,7 +507,8 @@ class AppearanceTests(unittest.TestCase):
         )
         controls = (app.model_dropdown, app.scan_button, app.nearby_dropdown, app.address_entry,
                     app.forget_device_button, app.folder_entry, app.browse_button, app.pair_button,
-                    app.download_button)
+                    app.download_button, app.automatic_settings.enabled_control,
+                    *app.automatic_settings.entries, app.automatic_settings.save_button)
         for dark in (False, True):
             if app.settings.dark_mode.get() != dark:
                 app.settings.dark_mode_button.invoke()
@@ -515,12 +517,15 @@ class AppearanceTests(unittest.TestCase):
                     self.root.geometry(geometry)
                     self.root.update()
                     self.assertEqual(frame.cget("style"), "Dashboard.TFrame")
-                    cards = frame.winfo_children()
-                    self.assertEqual(len(cards), 2)
-                    self.assertTrue(all(card.cget("style") == "DashboardCard.TFrame" for card in cards))
+                    canvas = app.device_canvas
+                    content = app.automatic_settings.master
+                    cards = content.winfo_children()
+                    self.assertEqual(len(cards), 3)
+                    self.assertTrue(all(card.cget("style") == "DashboardCard.TFrame" for card in cards[:2]))
+                    self.assertEqual(cards[2].cget("style"), "SettingsCard.TLabelframe")
                     self.assertEqual(ttk.Style(self.root).lookup("DashboardCard.TFrame", "background"),
                                      DARK_SURFACE if dark else "#ffffff")
-                    widgets = [frame]
+                    widgets = [content]
                     for widget in widgets:
                         widgets.extend(widget.winfo_children())
                     self.assertFalse(any(
@@ -531,17 +536,26 @@ class AppearanceTests(unittest.TestCase):
                     labels = [widget for widget in widgets if isinstance(widget, ttk.Label)]
                     self.assertTrue(any("do not connect another person's monitor" in label.cget("text")
                                         for label in labels))
-                    for widget in (*cards, *labels, *controls):
+                    canvas.yview_moveto(0)
+                    self.root.update()
+                    if canvas.yview()[1] < 1:
+                        app.model_dropdown.event_generate("<MouseWheel>", delta=-120)
+                        self.root.update()
+                        self.assertGreater(canvas.yview()[0], 0)
+                    for widget in (*labels, *controls):
+                        widget.event_generate("<FocusIn>")
+                        self.root.update()
                         self.assertTrue(widget.winfo_ismapped(), str(widget))
                         self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), str(widget))
                         self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight(), str(widget))
-                        self.assertGreaterEqual(widget.winfo_rootx(), frame.winfo_rootx())
-                        self.assertGreaterEqual(widget.winfo_rooty(), frame.winfo_rooty())
+                        self.assertGreaterEqual(widget.winfo_rootx(), canvas.winfo_rootx())
+                        self.assertGreaterEqual(widget.winfo_rooty(), canvas.winfo_rooty())
                         self.assertLessEqual(widget.winfo_rootx() + widget.winfo_width(),
-                                             frame.winfo_rootx() + frame.winfo_width())
+                                             canvas.winfo_rootx() + canvas.winfo_width())
                         self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(),
-                                             frame.winfo_rooty() + frame.winfo_height())
+                                             canvas.winfo_rooty() + canvas.winfo_height())
                     self.assertLessEqual(cards[0].winfo_rooty() + cards[0].winfo_height(), cards[1].winfo_rooty())
+                    self.assertLessEqual(cards[1].winfo_rooty() + cards[1].winfo_height(), cards[2].winfo_rooty())
                     leaves = [*labels, *controls]
                     for index, first in enumerate(leaves):
                         for second in leaves[index + 1:]:
@@ -582,6 +596,36 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(self.app.dashboard.chart.cget("background").lower(), "#faf8f5")
         self.assertFalse(load_dark_mode(self.path / "appearance.json"))
 
+    def test_primary_actions_keep_readable_contrast_in_both_themes(self):
+        style = ttk.Style(self.root)
+        for dark in (False, True):
+            if self.app.appearance.dark != dark:
+                self.app.settings.dark_mode_button.invoke()
+            for state in ((), ("active",)):
+                with self.subTest(dark=dark, state=state):
+                    foreground = style.lookup("DashboardPrimary.TButton", "foreground", state=state)
+                    background = style.lookup("DashboardPrimary.TButton", "background", state=state)
+                    self.assertGreaterEqual(contrast(foreground, background), 4.5)
+
+    def test_deletion_buttons_match_primary_actions_in_both_themes(self):
+        style = ttk.Style(self.root)
+        reference = self.app.dashboard.sync_button.cget("style")
+        for dark in (False, True):
+            if self.app.appearance.dark != dark:
+                self.app.settings.dark_mode_button.invoke()
+            for button in (self.app.delete_reading_button, self.app.recently_deleted_button,
+                           self.app.note_delete_button, self.app.measurement_sessions.delete_button):
+                for state in ((), ("active",)):
+                    with self.subTest(dark=dark, button=button.cget("text"), state=state):
+                        name = button.cget("style")
+                        for option in ("background", "foreground"):
+                            self.assertEqual(style.lookup(name, option, state=state),
+                                             style.lookup(reference, option, state=state))
+                        self.assertGreaterEqual(contrast(
+                            style.lookup(name, "foreground", state=state),
+                            style.lookup(name, "background", state=state),
+                        ), 4.5)
+
     def assert_centered_on_app(self, window):
         for origin, size in (("winfo_rootx", "winfo_width"), ("winfo_rooty", "winfo_height")):
             window_center = getattr(window, origin)() + getattr(window, size)() / 2
@@ -609,6 +653,17 @@ class AppearanceTests(unittest.TestCase):
             ("medication", lambda: MedicationDialog(self.app.medication_register)),
             ("event", lambda: EventDialog(self.app.medication_register)),
         )
+        primary_actions = {
+            "sync": {"Start synchronisation"},
+            "manual entry": {"Save entries"},
+            "CSV import": {"Preview", "Import measurements"},
+            "report": {"Preview PDF", "Save reviewed PDF"},
+            "assessment": {"Load readings", "Confirm selected", "Confirm all shown", "Calculate assessment",
+                           "Open GP report with this assessment"},
+            "monitoring": {"Start"},
+            "medication": {"Save"},
+            "event": {"Save"},
+        }
         for dark in (False, True):
             if self.app.appearance.dark != dark:
                 self.app.settings.dark_mode_button.invoke()
@@ -627,15 +682,78 @@ class AppearanceTests(unittest.TestCase):
                         buttons = [widget for widget in widgets if isinstance(widget, ttk.Button)]
                         self.assertTrue(frames)
                         self.assertTrue(labels)
-                        self.assertTrue(all(str(widget.cget("style")).startswith(("Popup.", "PopupCard."))
+                        prefixes = ("Popup.", "PopupCard.")
+                        if name == "monitoring":
+                            prefixes += ("Protocol", "DashboardCard.", "DashboardMuted.")
+                        self.assertTrue(all(str(widget.cget("style")).startswith(prefixes)
                                             for widget in frames + labels))
-                        self.assertTrue(all(widget.cget("style") == "Popup.TButton" for widget in buttons))
+                        primary = primary_actions.get(name, set())
+                        self.assertEqual(
+                            {widget.cget("text") for widget in buttons
+                             if widget.cget("style") == "DashboardPrimary.TButton"},
+                            primary,
+                        )
+                        self.assertTrue(all(
+                            widget.cget("style") == (
+                                "DashboardPrimary.TButton" if widget.cget("text") in primary else "Popup.TButton"
+                            ) for widget in buttons
+                        ))
                         for widget in widgets:
                             if isinstance(widget, ttk.Treeview):
                                 self.assertEqual(widget.cget("style"), "Popup.Treeview")
                     finally:
                         dialog.close()
                         self.root.update()
+
+    def test_restore_button_matches_primary_actions_in_both_themes(self):
+        for dark in (False, True):
+            if self.app.appearance.dark != dark:
+                self.app.settings.dark_mode_button.invoke()
+            with patch("bp_app.deleted_readings_view.list_deleted_readings", return_value=()):
+                self.app.open_deleted_readings()
+            dialog = self.app.deleted_readings_dialog
+            self.assertEqual(dialog.restore_button.cget("style"), self.app.dashboard.sync_button.cget("style"))
+            dialog.destroy()
+
+    def test_protocol_layout_reflows_and_guidance_remains_accessible(self):
+        self.root.attributes("-alpha", 0)
+        self.root.deiconify()
+        self.root.update()
+        self.app.open_monitoring_protocol()
+        dialog = self.app.monitoring_protocol_dialog
+        self.addCleanup(dialog.close)
+        for dark in (False, True):
+            if self.app.appearance.dark != dark:
+                self.app.settings.dark_mode_button.invoke()
+            for geometry, compact in (("960x600", False), ("620x550", True)):
+                with self.subTest(dark=dark, geometry=geometry):
+                    dialog.geometry(geometry)
+                    self.root.update()
+                    self.assertEqual(dialog.compact_layout, compact)
+                    buttons = [widget for widget in dialog.start_button.master.winfo_children()
+                               if isinstance(widget, ttk.Button)]
+                    self.assertEqual({button.cget("text") for button in buttons}, {"Start", "Reset", "Close"})
+                    for button in buttons:
+                        self.assertTrue(button.winfo_ismapped())
+                        self.assertLessEqual(
+                            button.winfo_rooty() + button.winfo_height(),
+                            dialog.winfo_rooty() + dialog.winfo_height(),
+                        )
+                    self.assertIn("at least one minute apart", dialog.safety_label.cget("text"))
+                    self.assertIn("not a NICE requirement", dialog.safety_label.cget("text"))
+                    self.assertEqual(dialog.guidance.winfo_manager(), "")
+                    dialog.guidance_button.invoke()
+                    self.root.update()
+                    self.assertEqual(dialog.guidance.winfo_manager(), "pack")
+                    self.assertIn("For confirming a diagnosis", dialog.guidance_text.cget("text"))
+                    dialog.canvas.yview_moveto(1)
+                    self.root.update()
+                    self.assertLessEqual(
+                        dialog.guidance.winfo_rooty() + dialog.guidance.winfo_height(),
+                        dialog.canvas.winfo_rooty() + dialog.canvas.winfo_height() + 1,
+                    )
+                    dialog.guidance_button.invoke()
+                    self.root.update()
 
     def assert_calendar_at_button(self, window, button):
         border = max(0, window.winfo_rootx() - window.winfo_x())

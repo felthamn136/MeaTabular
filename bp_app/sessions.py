@@ -93,7 +93,7 @@ def assign_readings(database, session_id, timestamps):
         with connection:
             for timestamp in timestamps:
                 reading = connection.execute(
-                    "SELECT reading_id FROM readings WHERE datetime = ?", (timestamp,)
+                    "SELECT reading_id FROM active_readings WHERE datetime = ?", (timestamp,)
                 ).fetchone()
                 if reading is None:
                     raise sqlite3.IntegrityError("The selected reading does not exist.")
@@ -111,7 +111,7 @@ def unassign_reading(database, session_id, timestamp):
         with connection:
             cursor = connection.execute(
                 """DELETE FROM session_readings
-                   WHERE reading_id = (SELECT reading_id FROM readings WHERE datetime = ?)
+                   WHERE reading_id = (SELECT reading_id FROM active_readings WHERE datetime = ?)
                    AND session_id = ?""",
                 (timestamp, session_id),
             )
@@ -134,9 +134,9 @@ def list_session_summaries(database):
                           WHEN COUNT(r.datetime) = 1 THEN 'single'
                           ELSE 'average'
                       END
-               FROM sessions AS s
+               FROM active_sessions AS s
                LEFT JOIN session_readings AS sr ON sr.session_id = s.session_id
-               LEFT JOIN readings AS r ON r.reading_id = sr.reading_id
+               LEFT JOIN active_readings AS r ON r.reading_id = sr.reading_id
                GROUP BY s.session_id, s.session_date, s.period
                ORDER BY s.session_date, s.session_id"""
         ).fetchall()
@@ -152,7 +152,7 @@ def list_session_readings(database, period):
     with closing(connect_database(database, read_only=True)) as connection:
         return connection.execute(
             """SELECT r.datetime, r.sys, r.dia, r.bpm, r.mov, r.ihb
-               FROM readings AS r
+               FROM active_readings AS r
                JOIN session_readings AS sr ON sr.reading_id = r.reading_id
                JOIN sessions AS s ON s.session_id = sr.session_id
                WHERE s.period = ?
@@ -172,25 +172,25 @@ def load_session_workspace(database):
             """SELECT s.session_id, s.session_date, s.period, s.created_utc, s.status, s.finished_utc, s.revision,
                       COUNT(r.reading_id), COALESCE(measurement_sum(r.sys), '0'),
                       COALESCE(measurement_sum(r.dia), '0'), COALESCE(measurement_sum(r.bpm), '0')
-               FROM sessions AS s
+               FROM active_sessions AS s
                LEFT JOIN session_readings AS sr ON sr.session_id = s.session_id
-               LEFT JOIN readings AS r ON r.reading_id = sr.reading_id
+               LEFT JOIN active_readings AS r ON r.reading_id = sr.reading_id
                GROUP BY s.session_id
                ORDER BY s.session_date DESC, s.session_id DESC"""
         ).fetchall()
         readings = connection.execute(
             """SELECT r.reading_id, r.datetime, r.sys, r.dia, r.bpm,
                       s.session_id, s.session_date, s.period, s.status, s.revision
-               FROM readings AS r
+               FROM active_readings AS r
                LEFT JOIN session_readings AS sr ON sr.reading_id = r.reading_id
                LEFT JOIN sessions AS s ON s.session_id = sr.session_id
                ORDER BY r.datetime DESC"""
         ).fetchall()
         timing_rows = connection.execute(
             """SELECT s.session_id, s.session_date, s.period, a.wake_time, a.bed_time, MIN(r.datetime)
-               FROM sessions s LEFT JOIN automatic_sessions a ON a.session_id = s.session_id
+               FROM active_sessions s LEFT JOIN automatic_sessions a ON a.session_id = s.session_id
                LEFT JOIN session_readings sr ON sr.session_id = s.session_id
-               LEFT JOIN readings r ON r.reading_id = sr.reading_id
+               LEFT JOIN active_readings r ON r.reading_id = sr.reading_id
                GROUP BY s.session_id"""
         ).fetchall()
     morning_starts = {}
@@ -282,7 +282,7 @@ def update_session_assignments(database, readings, target: Optional[SessionSnaps
             changes = []
             for reading in readings:
                 current = connection.execute(
-                    """SELECT sr.session_id, s.status, s.revision FROM readings AS r
+                    """SELECT sr.session_id, s.status, s.revision FROM active_readings AS r
                        LEFT JOIN session_readings AS sr ON sr.reading_id = r.reading_id
                        LEFT JOIN sessions AS s ON s.session_id = sr.session_id
                        WHERE r.reading_id = ?""",

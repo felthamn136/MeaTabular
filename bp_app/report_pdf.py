@@ -76,7 +76,7 @@ def display_date(value):
 def build_report_pdf(data: ReportData, destination):
     validate_report_options(data.options)
     if data.targets is None:
-        raise ValueError("Save your systolic and diastolic ranges in Settings before generating a report.")
+        raise ValueError("Save your agreed systolic and diastolic values in Settings before generating a report.")
     validate_targets(data.targets)
     if data.options.assessment is not None:
         validate_report_assessment(data.options.assessment, data)
@@ -184,12 +184,12 @@ def build_report_pdf(data: ReportData, destination):
     if data.targets is not None:
         target = data.targets
         story.append(text(
-            f"Current personal ranges (not historical): systolic {target.systolic_lower}-{target.systolic_upper} mmHg; "
-            f"diastolic {target.diastolic_lower}-{target.diastolic_upper} mmHg."
+            f"Current agreed reference values (not historical): {target.systolic}/{target.diastolic} mmHg. "
+            "The reference lines are visual guides, not a diagnosis."
         ))
     story.extend([
         section("Morning and evening measurement sessions"),
-        text("Sessions may be assigned automatically or by the patient. Averages use only assigned measurements dated within the reporting period; sessions may be incomplete. A session dated outside the period is included if an assigned measurement falls within it."),
+        text("Sessions may be assigned automatically or by the patient. Counts and results use only assigned measurements dated within the reporting period; sessions may be incomplete. A session dated outside the period is included if an assigned measurement falls within it."),
         Spacer(1, 4),
     ])
     session_rows = []
@@ -200,9 +200,10 @@ def build_report_pdf(data: ReportData, destination):
             if readings else "-"
         )
         pulse = str(rounded_average([r.pulse for r in readings])) if readings else "-"
-        session_rows.append((display_date(session.session_date), session.period.title(), session.status.replace("_", " ").title(), str(len(readings)), average, pulse))
+        result = "No readings" if not readings else "Single reading" if len(readings) == 1 else "Average"
+        session_rows.append((display_date(session.session_date), session.period.title(), session.status.replace("_", " ").title(), str(len(readings)), result, average, pulse))
     if session_rows:
-        story.append(table(("Session date", "Session", "Status", "Count", "Avg BP (mmHg)", "Avg pulse (bpm)"), session_rows, [width * .17, width * .15, width * .19, width * .12, width * .19, width * .18]))
+        story.append(table(("Session date", "Session", "Status", "Count", "Result", "BP (mmHg)", "Pulse (bpm)"), session_rows, [width * .14, width * .11, width * .14, width * .08, width * .18, width * .18, width * .17]))
     else:
         story.append(text("No sessions in this period."))
     chart_context = (
@@ -216,7 +217,7 @@ def build_report_pdf(data: ReportData, destination):
         text(
             f"Chart display: {data.options.chart_display} | "
             f"{'Daily averages' if daily else 'Individual readings'} | Accessibility: {data.options.palette} | "
-            f"Personal ranges {'shown' if data.options.show_ranges else 'hidden'}"
+            f"Reference lines {'shown' if data.options.show_ranges else 'hidden'}"
         ),
     ]
     if daily:

@@ -17,6 +17,7 @@ from reportlab.lib import colors
 
 from bp_app.automatic_sessions import AutomaticSessionSettings, load_settings, save_settings
 from bp_app.dashboard import DASHBOARD_NORMAL_PALETTE
+from bp_app.deleted_readings import delete_reading, list_deleted_readings, reading_to_delete, restore_reading
 from bp_app.display import ReadingDisplay, center_window, create_calendar_icon, parse_custom_date
 from bp_app.csv_import import ImportReading, ImportRow, save_import
 from bp_app.gp_details import GPDetails, GPDetailsSnapshot, save_gp_details
@@ -51,7 +52,7 @@ class ReportTests(unittest.TestCase):
     def populate(self):
         save_personal_details(self.database, PersonalDetailsSnapshot(None, None), PATIENT)
         save_gp_details(self.database, GPDetailsSnapshot(None, None), GP)
-        save_targets(self.database, load_targets(self.database), Targets(100, 140, 60, 90))
+        save_targets(self.database, load_targets(self.database), Targets(140, 90))
         archive_readings(self.database, [
             ("2025-12-31 23:59:59", "119", "70", "60", "0", "0"),
             ("2026-01-01 00:00:00", "120", "71", "61", "0", "1"),
@@ -188,6 +189,52 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             load_report_data(self.database, replace(OPTIONS, start=date(2026, 1, 3)))
 
+    def test_session_results_distinguish_single_readings_and_averages_in_report_period(self):
+        self.populate()
+        archive_readings(self.database, [("2026-01-02 12:00:00", 131, 82, 72, 0, 0)])
+        session = create_session(self.database, "2026-01-02", "morning")
+        assign_readings(self.database, session, ("2026-01-02 12:00:00", "2026-01-02 23:59:59"))
+        create_session(self.database, "2026-01-02", "evening")
+        data = load_report_data(self.database, OPTIONS)
+        with patch("bp_app.report_pdf.BaseDocTemplate.build") as build:
+            build_report_pdf(data, Path(self.folder.name) / "unused.pdf")
+        story = build.call_args.args[0]
+        self.assertTrue(any(
+            isinstance(item, Paragraph)
+            and "Counts and results use only assigned measurements dated within the reporting period" in item.getPlainText()
+            for item in story
+        ))
+        session_table = next(
+            item for item in story if isinstance(item, Table)
+            and len(item._cellvalues[0]) == 7
+            and item._cellvalues[0][0].getPlainText() == "Session date"
+        )
+        self.assertEqual(
+            [cell.getPlainText() for cell in session_table._cellvalues[0]],
+            ["Session date", "Session", "Status", "Count", "Result", "BP (mmHg)", "Pulse (bpm)"],
+        )
+        rows = [[cell.getPlainText() for cell in row] for row in session_table._cellvalues[1:]]
+        self.assertEqual(rows[0][3:], ["1", "Single reading", "120/71", "61"])
+        self.assertEqual(rows[1][3:], ["2", "Average", "126/77", "67"])
+        self.assertEqual(rows[2][3:], ["0", "No readings", "-", "-"])
+        output = Path(self.folder.name) / "session-results.pdf"
+        build_report_pdf(data, output)
+        self.assertTrue(output.read_bytes().startswith(b"%PDF-"))
+
+    def test_deleted_reading_and_empty_session_are_excluded_from_report_until_restored(self):
+        self.populate()
+        delete_reading(self.database, reading_to_delete(self.database, "2026-01-01 00:00:00"))
+        data = load_report_data(self.database, OPTIONS)
+        self.assertEqual([r.systolic for r in data.readings], [121])
+        self.assertEqual(data.sessions, ())
+        delete_reading(self.database, reading_to_delete(self.database, "2025-12-31 23:59:59"))
+        self.assertEqual(load_report_data(self.database, OPTIONS).sessions, ())
+        deleted = next(row for row in list_deleted_readings(self.database) if row[1] == "2026-01-01 00:00:00")
+        restore_reading(self.database, deleted[0])
+        restored = load_report_data(self.database, OPTIONS)
+        self.assertEqual([r.systolic for r in restored.readings], [120, 121])
+        self.assertEqual([r.systolic for r in restored.sessions[0].readings], [120])
+
     def test_assessment_is_separate_and_requires_matching_report_snapshot(self):
         self.populate()
         readings = load_assessment_readings(self.database, OPTIONS.start, OPTIONS.end)
@@ -243,7 +290,7 @@ class ReportTests(unittest.TestCase):
         self.addCleanup(root.destroy)
         app = ReadingDisplay(root, Path(self.folder.name), Path(self.folder.name), self.database)
         app.dashboard.show_daily_averages.set(False)
-        app.dashboard.show_target_bands.set(False)
+        app.dashboard.show_target_lines.set(False)
         app.dashboard.assessment_button.invoke()
         assessment_dialog = app.assessment_dialog
         assessment_dialog.start.set("01/01/2026")
@@ -447,8 +494,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Systolic", labels)
         self.assertIn("Diastolic", labels)
         self.assertIn("Pulse", labels)
-        self.assertIn("Systolic range", labels)
-        self.assertIn("Diastolic range", labels)
+        self.assertIn("Systolic reference", labels)
+        self.assertIn("Diastolic reference", labels)
         self.assertIn("mmHg", labels)
         self.assertIn("bpm", labels)
         self.assertIn(colors.HexColor("#D55E00"), [c.args[0] for c in chart.canv.setStrokeColor.call_args_list])
@@ -458,14 +505,14 @@ class ReportTests(unittest.TestCase):
         empty_chart.draw()
         empty_labels = [call.args[2] for call in empty_chart.canv.drawString.call_args_list]
         self.assertIn("No readings in this range", empty_labels)
-        self.assertIn("Systolic range", empty_labels)
-        self.assertIn("Diastolic range", empty_labels)
+        self.assertIn("Systolic reference", empty_labels)
+        self.assertIn("Diastolic reference", empty_labels)
         hidden_chart = ReadingChart(replace(daily, options=replace(options, show_ranges=False)))
         hidden_chart.canv = MagicMock()
         hidden_chart.draw()
         hidden_labels = [call.args[2] for call in hidden_chart.canv.drawString.call_args_list]
-        self.assertNotIn("Systolic range", hidden_labels)
-        self.assertNotIn("Diastolic range", hidden_labels)
+        self.assertNotIn("Systolic reference", hidden_labels)
+        self.assertNotIn("Diastolic reference", hidden_labels)
 
         monthly = replace(daily, options=replace(options, end=date(2026, 1, 30), chart_period="30 Days"))
         points = report_chart_data(monthly)
@@ -566,15 +613,16 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(all("Day 1 is included" in text and "not session or assessment averages" in text
                             for text in descriptions))
 
-    def test_pdf_dashboard_chart_renders_both_axes_and_target_bands(self):
+    def test_pdf_dashboard_chart_renders_both_axes_and_reference_lines(self):
         self.populate()
         data = load_report_data(self.database, OPTIONS)
         register_report_fonts()
         chart = ReadingChart(data)
         chart.canv = MagicMock()
-        labels, rectangles = [], []
+        labels, rectangles, lines = [], [], []
         original_text = PDFChartCanvas.create_text
         original_rectangle = PDFChartCanvas.create_rectangle
+        original_line = PDFChartCanvas.create_line
 
         def capture_text(canvas, x, y, **options):
             labels.append(options.get("tags", ()))
@@ -584,12 +632,21 @@ class ReportTests(unittest.TestCase):
             rectangles.append((x1, x2, options.get("tags", ())))
             return original_rectangle(canvas, x1, y1, x2, y2, **options)
 
+        def capture_line(canvas, *coordinates, **options):
+            lines.append((coordinates, options))
+            return original_line(canvas, *coordinates, **options)
+
         with patch.object(PDFChartCanvas, "create_text", capture_text), \
-             patch.object(PDFChartCanvas, "create_rectangle", capture_rectangle):
+             patch.object(PDFChartCanvas, "create_rectangle", capture_rectangle), \
+             patch.object(PDFChartCanvas, "create_line", capture_line):
             chart.draw()
         self.assertTrue(any("pressure-y-axis-tick" in tags for tags in labels))
         self.assertTrue(any("pulse-y-axis-tick" in tags for tags in labels))
-        self.assertEqual(sum("target-band" in tags for _, _, tags in rectangles), 2)
+        self.assertFalse(any("target-band" in tags for _, _, tags in rectangles))
+        references = [options for _, options in lines if "target-line" in options.get("tags", ())]
+        self.assertEqual(len(references), 2)
+        self.assertNotEqual(references[0]["fill"], references[1]["fill"])
+        self.assertNotEqual(references[0]["dash"], references[1]["dash"])
         axis = next((x1, x2) for x1, x2, tags in rectangles if tags == "chart-axis")
         self.assertGreater(axis[1] - axis[0], 500)
 
@@ -623,15 +680,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(earliest_report_date(date(2024, 2, 29)), date(2023, 3, 1))
         self.assertEqual(earliest_report_date(date(2025, 2, 28)), date(2024, 2, 29))
         save_personal_details(self.database, PersonalDetailsSnapshot(None, None), PATIENT)
-        with self.assertRaisesRegex(ValueError, "ranges in Settings"):
+        with self.assertRaisesRegex(ValueError, "values in Settings"):
             load_report_data(self.database, OPTIONS)
         with self.assertRaisesRegex(ValueError, "one year"):
             load_report_data(self.database, replace(OPTIONS, start=date(2025, 1, 1)))
         with self.assertRaisesRegex(ValueError, "valid reporting period"):
             load_report_data(self.database, replace(OPTIONS, start=None))
-        save_targets(self.database, load_targets(self.database), Targets(100, 140, 60, 90))
+        save_targets(self.database, load_targets(self.database), Targets(140, 90))
         data = load_report_data(self.database, replace(OPTIONS, start=date(2025, 1, 3)))
-        with self.assertRaisesRegex(ValueError, "ranges in Settings"):
+        with self.assertRaisesRegex(ValueError, "values in Settings"):
             build_report_pdf(replace(data, targets=None), Path(self.folder.name) / "missing.pdf")
 
     def test_real_pdf_has_one_landscape_chart_page_between_portrait_pages(self):

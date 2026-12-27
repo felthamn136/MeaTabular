@@ -63,25 +63,96 @@ class SyncDialogTests(unittest.TestCase):
         self.assertEqual(load_session_workspace(self.database)[0][0].reading_count, 1)
 
     def test_bluetooth_settings_can_be_enabled_and_disabled(self):
-        self.app.tabs.select(self.app.settings)
+        self.app.tabs.select(self.app.device_tab)
         self.root.update()
-        settings = self.app.settings
-        panel = settings.automatic_frame
-        settings.canvas.yview_moveto(1)
+        panel = self.app.automatic_settings
+        self.assertFalse(hasattr(self.app.settings, "automatic_frame"))
+        self.app.device_canvas.yview_moveto(1)
         self.root.update()
         self.assertTrue(panel.winfo_ismapped())
-        self.assertGreaterEqual(panel.winfo_rooty(), settings.canvas.winfo_rooty())
+        self.assertGreaterEqual(panel.winfo_rooty(), self.app.device_canvas.winfo_rooty())
         self.assertLessEqual(panel.winfo_rooty() + panel.winfo_height(),
-                             settings.canvas.winfo_rooty() + settings.canvas.winfo_height())
+                             self.app.device_canvas.winfo_rooty() + self.app.device_canvas.winfo_height())
         self.assertGreaterEqual(panel.winfo_width(), panel.winfo_reqwidth())
-        settings.wake_time.set("18:00")
-        settings.bed_time.set("10:00")
-        settings.automatic_enabled.set(True)
-        self.assertTrue(settings.save_automatic())
+        panel.wake_time.set("18:00")
+        panel.bed_time.set("10:00")
+        panel.enabled.set(True)
+        self.assertTrue(panel.save())
         self.assertTrue(load_settings(self.database).enabled)
-        settings.automatic_enabled.set(False)
-        self.assertTrue(settings.save_automatic())
+        panel.enabled.set(False)
+        self.assertTrue(panel.save())
         self.assertFalse(load_settings(self.database).enabled)
+
+    def test_assignment_edits_are_protected_when_leaving_or_closing(self):
+        self.app.tabs.select(self.app.device_tab)
+        self.root.update()
+        panel = self.app.automatic_settings
+        panel.enabled.set(True)
+        panel.wake_time.set("07:00")
+        panel.bed_time.set("23:00")
+        with patch("bp_app.automatic_sessions_view.messagebox.askyesnocancel", return_value=None):
+            self.app.tabs.select(self.app.history_tab)
+            self.root.update()
+            self.assertEqual(self.app.tabs.select(), str(self.app.device_tab))
+            self.app.close()
+            self.assertTrue(self.root.winfo_exists())
+        self.assertIsNone(load_settings(self.database))
+        with patch("bp_app.automatic_sessions_view.messagebox.askyesnocancel", return_value=True):
+            self.app.tabs.select(self.app.history_tab)
+            self.root.update()
+        self.assertTrue(load_settings(self.database).enabled)
+        self.app.tabs.select(self.app.device_tab)
+        self.root.update()
+        self.assertEqual((panel.wake_time.get(), panel.bed_time.get()), ("07:00", "23:00"))
+        panel.wake_time.set("08:00")
+        with patch("bp_app.automatic_sessions_view.messagebox.askyesnocancel", return_value=False):
+            self.app.tabs.select(self.app.history_tab)
+            self.root.update()
+        self.assertEqual(load_settings(self.database).wake_time, "07:00")
+        self.app.tabs.select(self.app.device_tab)
+        self.root.update()
+        self.assertEqual(panel.wake_time.get(), "07:00")
+
+    def test_assignment_conflict_and_failed_reload_keep_edits(self):
+        original = save_settings(self.database, None, AutomaticSessionSettings(True, "07:00", "23:00"))
+        self.app.tabs.select(self.app.device_tab)
+        self.root.update()
+        panel = self.app.automatic_settings
+        panel.wake_time.set("08:00")
+        save_settings(self.database, original, AutomaticSessionSettings(True, "06:00", "22:00"))
+        with patch("bp_app.automatic_sessions_view.messagebox.showerror") as error:
+            self.assertFalse(panel.save())
+        error.assert_called_once()
+        self.assertEqual(panel.wake_time.get(), "08:00")
+        with (
+            patch("bp_app.automatic_sessions_view.messagebox.askyesnocancel", return_value=False),
+            patch("bp_app.automatic_sessions_view.load_settings", side_effect=sqlite3.DatabaseError("unavailable")),
+            patch("bp_app.automatic_sessions_view.messagebox.showerror") as error,
+        ):
+            self.app.tabs.select(self.app.history_tab)
+            self.root.update()
+        error.assert_called_once()
+        self.assertEqual(self.app.tabs.select(), str(self.app.device_tab))
+        self.assertTrue(panel.is_dirty())
+        self.assertEqual(panel.wake_time.get(), "08:00")
+
+    def test_assignment_load_failure_disables_editing_until_retry(self):
+        with (
+            patch("bp_app.automatic_sessions_view.load_settings", side_effect=sqlite3.DatabaseError("unavailable")),
+            patch("bp_app.automatic_sessions_view.messagebox.showerror") as error,
+        ):
+            self.app.tabs.select(self.app.device_tab)
+            self.root.update()
+        error.assert_called_once()
+        panel = self.app.automatic_settings
+        self.assertTrue(all(control.instate(["disabled"])
+                            for control in (panel.enabled_control, *panel.entries, panel.save_button)))
+        self.app.tabs.select(self.app.history_tab)
+        self.root.update()
+        self.app.tabs.select(self.app.device_tab)
+        self.root.update()
+        self.assertTrue(all(not control.instate(["disabled"])
+                            for control in (panel.enabled_control, *panel.entries, panel.save_button)))
 
     def test_transfer_requires_monitor_address(self):
         self.app.address.set("")

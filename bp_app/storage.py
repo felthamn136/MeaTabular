@@ -12,7 +12,7 @@ def stored_readings(connection):
         """SELECT r.datetime, r.sys, r.dia, r.bpm,
                   CASE WHEN m.reading_id IS NOT NULL OR i.movement_recorded = 0 THEN '' ELSE r.mov END,
                   CASE WHEN m.reading_id IS NOT NULL OR i.heartbeat_recorded = 0 THEN '' ELSE r.ihb END
-           FROM readings r LEFT JOIN manual_readings m ON m.reading_id = r.reading_id
+           FROM active_readings r LEFT JOIN manual_readings m ON m.reading_id = r.reading_id
            LEFT JOIN imported_readings i ON i.reading_id = r.reading_id
            ORDER BY r.datetime"""
     ).fetchall()
@@ -32,7 +32,7 @@ def reading_source(path, timestamp):
             """SELECT CASE WHEN m.reading_id IS NOT NULL THEN 'manual'
                            WHEN i.reading_id IS NOT NULL THEN 'csv'
                            ELSE 'device' END
-               FROM readings r
+               FROM active_readings r
                LEFT JOIN manual_readings m ON m.reading_id = r.reading_id
                LEFT JOIN imported_readings i ON i.reading_id = r.reading_id
                WHERE r.datetime = ?""",
@@ -46,7 +46,7 @@ def reading_source(path, timestamp):
 def count_unassigned_device_readings(path):
     with closing(connect_database(path, read_only=True)) as connection:
         return connection.execute(
-            """SELECT COUNT(*) FROM readings r
+            """SELECT COUNT(*) FROM active_readings r
                LEFT JOIN session_readings sr ON sr.reading_id = r.reading_id
                LEFT JOIN manual_readings m ON m.reading_id = r.reading_id
                LEFT JOIN imported_readings i ON i.reading_id = r.reading_id

@@ -79,7 +79,7 @@ def load_assessment_readings(database, start, end):
         rows = connection.execute(
             """SELECT r.datetime, r.sys, r.dia, r.bpm, sr.session_id,
                       s.session_date, s.period, s.status, a.session_id IS NOT NULL
-               FROM readings r
+               FROM active_readings r
                LEFT JOIN session_readings sr ON sr.reading_id = r.reading_id
                LEFT JOIN sessions s ON s.session_id = sr.session_id
                LEFT JOIN automatic_sessions a ON a.session_id = s.session_id

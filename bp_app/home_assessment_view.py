@@ -53,7 +53,8 @@ class HomeAssessmentDialog(tk.Toplevel):
             )
             button.configure(command=lambda v=variable, anchor=button: self.open_calendar(v, anchor))
             button.pack(side="left", padx=(5, 0))
-        ttk.Button(dates, text="Load readings", command=self.load_period).pack(side="left", anchor="s")
+        ttk.Button(dates, text="Load readings", command=self.load_period, style="DashboardPrimary.TButton").pack(
+            side="left", anchor="s")
         ttk.Label(
             content,
             text="Select readings below, then choose Confirm selected. Automatic sessions use tracking days; "
@@ -81,14 +82,19 @@ class HomeAssessmentDialog(tk.Toplevel):
         scrollbar.pack(side="right", fill="y")
         selection_actions = ttk.Frame(content)
         selection_actions.pack(fill="x", pady=(5, 8))
-        ttk.Button(selection_actions, text="Confirm selected", command=lambda: self.change_selection(True)).pack(
+        ttk.Button(
+            selection_actions, text="Confirm selected", command=lambda: self.change_selection(True),
+            style="DashboardPrimary.TButton",
+        ).pack(
             side="left", padx=(0, 8),
         )
         ttk.Button(selection_actions, text="Remove selected", command=lambda: self.change_selection(False)).pack(
             side="left", padx=(0, 8),
         )
-        ttk.Button(selection_actions, text="Confirm all shown", command=self.confirm_all).pack(side="left")
-        ttk.Button(selection_actions, text="Calculate assessment", command=self.calculate).pack(side="right")
+        ttk.Button(selection_actions, text="Confirm all shown", command=self.confirm_all,
+                   style="DashboardPrimary.TButton").pack(side="left")
+        ttk.Button(selection_actions, text="Calculate assessment", command=self.calculate,
+                   style="DashboardPrimary.TButton").pack(side="right")
 
         result_frame = ttk.LabelFrame(content, text="Assessment and review notes", padding=5)
         result_frame.pack(fill="both", expand=True)
@@ -102,6 +108,7 @@ class HomeAssessmentDialog(tk.Toplevel):
         actions.pack(fill="x")
         self.report_button = ttk.Button(
             actions, text="Open GP report with this assessment", command=self.report, state="disabled",
+            style="DashboardPrimary.TButton",
         )
         self.report_button.pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Close", command=self.close).pack(side="left")

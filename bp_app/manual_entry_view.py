@@ -61,7 +61,8 @@ class ManualEntryDialog(tk.Toplevel):
         actions.pack(fill="x", pady=(12, 0))
         self.add_button = ttk.Button(actions, text="Add another entry", command=self.add_row)
         self.add_button.pack(side="left", padx=(0, 8))
-        self.save_button = ttk.Button(actions, text="Save entries", command=self.save)
+        self.save_button = ttk.Button(
+            actions, text="Save entries", command=self.save, style="DashboardPrimary.TButton")
         self.save_button.pack(side="left", padx=(0, 8))
         ttk.Button(actions, text="Close", command=self.close).pack(side="left")
         ttk.Label(content, text="Times use HH:MM or HH:MM:SS. Each entry must have a unique date and time.").pack(

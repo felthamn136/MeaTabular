@@ -16,6 +16,7 @@ from bp_app.manual_entry import (
 )
 from bp_app.schema import SCHEMA_VERSION, connect_database, initialize_database, migrate_v9_to_v10
 from bp_app.storage import archive_readings, load_archive
+from tests import remove_recoverable_readings_schema
 
 
 FIRST = ManualMeasurement(datetime(2026, 1, 1, 8, 30, 0), 120, 80, 65)
@@ -88,6 +89,8 @@ class ManualEntryTests(unittest.TestCase):
         archive_readings(self.database, [("2026-01-01 08:00:00", "130", "80", "70", "0", "1")])
         with closing(connect_database(self.database)) as connection:
             with connection:
+                connection.execute("DROP TABLE agreed_targets")
+                remove_recoverable_readings_schema(connection)
                 connection.execute("DROP TABLE automatic_sessions")
                 connection.execute("DROP TABLE automatic_session_settings")
                 connection.execute("DROP TABLE imported_readings")
