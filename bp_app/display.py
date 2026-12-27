@@ -31,6 +31,7 @@ from .manual_entry_view import ManualEntryDialog
 from .medication_view import MedicationRegister
 from .monitoring_protocol_view import MonitoringProtocolDialog
 from .notes import NoteConflictError, NoteSnapshot, delete_note, load_note, save_note
+from .omblepy_adapter import pair_device
 from .readings import FIELDS, measurement_warnings
 from .report_view import ReportDialog
 from .service import transfer_readings
@@ -162,6 +163,11 @@ def describe_transfer_error(error, stage):
         return (
             "A file needed for synchronisation could not be found. Check the Omblepy folder in Device Setup, "
             "then try again."
+        )
+    if "entered pairing key does not match stored one" in str(error).lower():
+        return (
+            "The monitor rejected the pairing key. In Device Setup, confirm the monitor and select "
+            "Pair monitor, then try synchronising again."
         )
     if isinstance(error, (csv.Error, UnicodeError, ValueError)):
         return "The transferred data could not be read. Please try synchronising again and check the technical details."
@@ -398,6 +404,7 @@ class ReadingDisplay:
         self.from_date = tk.StringVar()
         self.to_date = tk.StringVar()
         self.results = queue.Queue()
+        self.pair_results = queue.Queue()
         self.busy = False
         self.sync_dialog: Optional[SyncDialog] = None
         self.sync_error_dialog: Optional[SyncErrorDialog] = None
@@ -582,8 +589,9 @@ class ReadingDisplay:
             row=0, column=0, columnspan=3, sticky="w", pady=(0, 5))
         transfer_intro = ttk.Label(
             controls,
-            text="Choose your monitor model and put the paired device in Bluetooth transfer mode. "
-                 "Other models are supported by Omblepy but have not been tested in this app.",
+            text="Choose your monitor model and find or enter its address. If it is new or has been reset, "
+                 "select Pair monitor first. Then put it in transfer mode and select Connect and save device. "
+                 "Only Evolv has been tested in this app.",
             wraplength=950, justify="left", style="DashboardCard.TLabel",
         )
         transfer_intro.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(0, 10))
@@ -625,11 +633,15 @@ class ReadingDisplay:
             controls, text="Connect and save device", command=lambda: self.start_download(save_device=True),
             style="DashboardPrimary.TButton",
         )
-        self.download_button.grid(row=7, column=2, sticky="ew", pady=(10, 0))
+        self.download_button.grid(row=8, column=2, sticky="ew", pady=(8, 0))
+        self.pair_button = ttk.Button(
+            controls, text="Pair monitor...", command=self.start_pairing, style="Dashboard.TButton",
+        )
+        self.pair_button.grid(row=7, column=2, sticky="ew", pady=(10, 0))
         device_status_label = ttk.Label(
             controls, textvariable=self.device_status, wraplength=700, justify="left", style="DashboardCard.TLabel",
         )
-        device_status_label.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        device_status_label.grid(row=7, column=0, columnspan=2, rowspan=2, sticky="ew", pady=(10, 0))
         device_status_label.bind("<Configure>", lambda event: device_status_label.configure(
             wraplength=max(1, event.width)), add="+")
         controls.bind("<Configure>", lambda event: transfer_intro.configure(
@@ -640,8 +652,8 @@ class ReadingDisplay:
         ttk.Label(safety, text="BEFORE CONNECTING", style="DashboardMuted.TLabel").pack(anchor="w", pady=(0, 5))
         safety_guidance = ttk.Label(
             safety,
-            text="Select your device carefully: nearby names do not prove the model. The app does not pair devices "
-                 "or change monitor settings. It imports user 1 readings into this person's database; "
+            text="Select your device carefully: nearby names do not prove the model. Pair monitor changes the "
+                 "monitor's pairing configuration. The app imports user 1 readings into this person's database; "
                  "do not connect another person's monitor.",
             wraplength=950, justify="left", style="DashboardCard.TLabel",
         )
@@ -1134,7 +1146,7 @@ class ReadingDisplay:
         self.nearby_dropdown.set("")
         self.nearby_dropdown.configure(values=())
         self.set_download_busy(True)
-        self.device_status.set("Searching for nearby Bluetooth devices. Keep the monitor in transfer mode.")
+        self.device_status.set("Searching for nearby devices. Keep the monitor in pairing or transfer mode.")
 
         def worker():
             try:
@@ -1168,7 +1180,7 @@ class ReadingDisplay:
             )
         else:
             self.device_status.set(
-                "No nearby devices found. Check Bluetooth and transfer mode, then search again or enter an address."
+                "No nearby devices found. Check Bluetooth and the monitor's mode, then search again or enter an address."
             )
 
     def select_discovered_device(self, _event=None):
@@ -1179,7 +1191,7 @@ class ReadingDisplay:
         self.address.set(device.address)
         self.selected_device_address = device.address
         self.device_name.set(device.name)
-        self.device_status.set("Confirm this is your monitor, then select Connect and save device.")
+        self.device_status.set("Confirm this is your monitor. Pair it if needed, then select Connect and save device.")
 
     def forget_device(self):
         if not messagebox.askyesno(
@@ -1197,6 +1209,69 @@ class ReadingDisplay:
         self.device_name.set("")
         self.selected_device_address = None
         self.device_status.set("Saved monitor removed. Select a model and monitor to connect again.")
+
+    def start_pairing(self):
+        if self.busy:
+            messagebox.showinfo("Device operation in progress", "Please wait for it to finish.", parent=self.root)
+            return
+        folder_text = self.folder.get().strip()
+        address = self.address.get().strip()
+        model = self.model_labels.get(self.model_label.get())
+        try:
+            if not folder_text:
+                raise ValueError("Select the Omblepy folder in Device Setup.")
+            if model is None:
+                raise ValueError("Select an Omblepy-supported monitor model.")
+            validate_device_selection(DeviceSelection(model, address))
+            folder = Path(folder_text).expanduser().resolve()
+        except (OSError, RuntimeError, ValueError) as exc:
+            messagebox.showerror("Could not pair monitor", str(exc), parent=self.root)
+            return
+        if not messagebox.askyesno(
+            "Pair monitor",
+            "Confirm this is your monitor and the selected model and address are correct.\n\n"
+            "Pairing changes the monitor's pairing configuration and may affect other connections. "
+            "Put the monitor in pairing mode (on Evolv, hold the Bluetooth button until -P- blinks). "
+            "Approve the Windows pairing prompt if it appears.\n\nStart pairing?",
+            parent=self.root,
+        ):
+            return
+        self.set_download_busy(True)
+        self.device_status.set("Pairing the monitor... Approve the Windows pairing prompt if it appears.")
+
+        def worker():
+            try:
+                pair_device(folder, address, model)
+                self.pair_results.put(None)
+            except (OSError, UnicodeError, ValueError, TypeError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                self.pair_results.put(exc.with_traceback(None))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.root.after(100, self.check_pairing)
+
+    def check_pairing(self):
+        try:
+            error = self.pair_results.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self.check_pairing)
+            return
+        self.set_download_busy(False)
+        if error is not None:
+            self.device_status.set("Pairing did not complete. Check the error before trying again.")
+            messagebox.showerror(
+                "Could not pair monitor",
+                "Pairing did not complete. The monitor's pairing configuration may have changed.\n\n" + str(error),
+                parent=self.root,
+            )
+            return
+        self.device_status.set(
+            "Pairing complete. Put the monitor in transfer mode, then select Connect and save device."
+        )
+        messagebox.showinfo(
+            "Monitor paired",
+            "Pairing completed. Put the monitor in transfer mode, then select Connect and save device.",
+            parent=self.root,
+        )
 
     def open_sync(self):
         if self.scanning:
@@ -1260,7 +1335,7 @@ class ReadingDisplay:
         state = "disabled" if busy else "normal"
         for control in (
             self.folder_entry, self.browse_button, self.address_entry, self.download_button,
-            self.scan_button, self.forget_device_button,
+            self.scan_button, self.forget_device_button, self.pair_button,
         ):
             control.configure(state=state)
         self.model_dropdown.configure(state="disabled" if busy else "readonly")
@@ -1452,8 +1527,12 @@ class ReadingDisplay:
         if self.busy:
             messagebox.showinfo(
                 "Device operation in progress",
-                "Please wait for the Bluetooth search or transfer to finish before closing.",
+                "Please wait for the Bluetooth search, pairing or transfer to finish before closing.",
             )
+            return
+        if self.help_window is not None and self.help_window.winfo_exists() and self.help_window.view.printing:
+            messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
+                                parent=self.root)
             return
         if not self.confirm_note_changes():
             return

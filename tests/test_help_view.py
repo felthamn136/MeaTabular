@@ -3,16 +3,19 @@ import hashlib
 import io
 import json
 import tempfile
+import time
 import tkinter as tk
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from tkinter import ttk
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image, ImageTk
 
 from bp_app.display import ReadingDisplay
+from bp_app.help_print import PD_PAGENUMS, PrintSelection, choose_print_pages, print_pages
 from bp_app.help_view import GUIDE_PATH, HelpView
 
 
@@ -147,6 +150,7 @@ class HelpViewTests(unittest.TestCase):
             (view.next_button, "Next page"),
             (view.search_button, "Find next page"),
             (view.reload_button, "Reload guide"),
+            (view.print_button, "Print guide"),
         )
         for button, label in buttons:
             with self.subTest(label=label):
@@ -303,10 +307,129 @@ class HelpViewTests(unittest.TestCase):
         help_view.open()
         self.assertIn("Could not load the user guide", help_view.status.get())
         self.assertTrue(help_view.search_button.instate(["disabled"]))
+        self.assertTrue(help_view.print_button.instate(["disabled"]))
         missing.write_bytes(GUIDE_PATH.read_bytes())
         help_view.load()
         self.assertEqual(help_view.page_number, 1)
         self.assertTrue(help_view.search_button.instate(["!disabled"]))
+        self.assertTrue(help_view.print_button.instate(["!disabled"]))
+
+    def test_print_dialog_cancel_does_not_send_a_job(self):
+        view = HelpView(self.root)
+        view.open()
+        view.show_page(14)
+        with (
+            patch("bp_app.help_view.choose_print_pages", return_value=None) as dialog,
+            patch("bp_app.help_view.print_pages") as send,
+        ):
+            view.print_button.invoke()
+            preview = view.preview_dialog
+            self.assertEqual(preview.view.page_number, 14)
+            self.assertEqual((preview.first_page.get(), preview.last_page.get()), ("14", "14"))
+            preview.print_button.invoke()
+            self.assertTrue(preview.winfo_exists())
+        self.assertEqual(dialog.call_args.args[1:], (23, 14, 14))
+        send.assert_not_called()
+        self.assertEqual(view.status.get(), "Printing cancelled.")
+
+    def test_preview_navigation_range_validation_and_cancel(self):
+        window = tk.Toplevel(self.root)
+        view = HelpView(window)
+        view.pack(fill="both", expand=True)
+        view.open()
+        view.show_page(14)
+        with (
+            patch("bp_app.help_view.choose_print_pages") as dialog,
+            patch("bp_app.help_view.messagebox.showerror") as error,
+        ):
+            view.print_button.invoke()
+            preview = view.preview_dialog
+            preview.geometry("320x650")
+            self.root.update()
+            self.assertIsNotNone(preview.view.display_image)
+            self.assertFalse(preview.view.print_button.winfo_ismapped())
+            preview.view.next_button.invoke()
+            self.assertEqual(preview.view.page_number, 15)
+            preview.use_current_page()
+            self.assertEqual((preview.first_page.get(), preview.last_page.get()), ("15", "15"))
+            preview.use_all_pages()
+            self.assertEqual((preview.first_page.get(), preview.last_page.get()), ("1", "23"))
+            for first, last in (("x", "2"), ("0", "2"), ("5", "4"), ("1", "24")):
+                preview.first_page.set(first)
+                preview.last_page.set(last)
+                preview.print_button.invoke()
+            self.assertEqual(error.call_count, 4)
+            self.assertLessEqual(
+                preview.print_button.winfo_rootx() + preview.print_button.winfo_width(),
+                preview.winfo_rootx() + preview.winfo_width(),
+            )
+            self.assertLessEqual(
+                preview.print_button.winfo_rooty() + preview.print_button.winfo_height(),
+                preview.winfo_rooty() + preview.winfo_height(),
+            )
+            preview.cancel_button.invoke()
+            self.assertFalse(preview.winfo_exists())
+            dialog.assert_not_called()
+
+    def test_print_selected_pages_and_report_failures(self):
+        view = HelpView(self.root)
+        view.open()
+        selection = PrintSelection(123, 14, 15)
+        with (
+            patch("bp_app.help_view.choose_print_pages", return_value=selection) as dialog,
+            patch("bp_app.help_view.print_pages") as send,
+            patch("bp_app.help_view.messagebox.showerror") as error,
+        ):
+            view.print_button.invoke()
+            preview = view.preview_dialog
+            preview.first_page.set("14")
+            preview.last_page.set("15")
+            preview.print_button.invoke()
+            self.assertEqual(dialog.call_args.args[1:], (23, 14, 15))
+            self.assertFalse(preview.winfo_exists())
+            deadline = time.monotonic() + 5
+            while view.printing and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.01)
+            self.assertFalse(view.printing)
+            send.assert_called_once_with(GUIDE_PATH, selection)
+            self.assertIn("sent to the printer", view.status.get())
+            error.assert_not_called()
+            send.side_effect = OSError("Printer unavailable")
+            view.print_button.invoke()
+            view.preview_dialog.print_button.invoke()
+            deadline = time.monotonic() + 5
+            while view.printing and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.01)
+            self.assertFalse(view.printing)
+            self.assertIn("Printer unavailable", error.call_args.args[1])
+            self.assertTrue(view.print_button.instate(["!disabled"]))
+
+    def test_print_dialog_error_is_visible(self):
+        view = HelpView(self.root)
+        view.open()
+        with (
+            patch("bp_app.help_view.choose_print_pages", side_effect=OSError("No printer")),
+            patch("bp_app.help_view.messagebox.showerror") as error,
+        ):
+            view.print_button.invoke()
+            view.preview_dialog.print_button.invoke()
+        self.assertIn("No printer", error.call_args.args[1])
+        self.assertFalse(view.printing)
+
+    def test_closing_windows_waits_for_print_job(self):
+        app = ReadingDisplay(self.root, self.path, self.path, self.path / "readings.sqlite3")
+        app.open_help()
+        window = app.help_window
+        window.view.printing = True
+        with patch("tkinter.messagebox.showinfo") as notice:
+            window.close()
+            app.close()
+        self.assertEqual(notice.call_count, 2)
+        self.assertTrue(window.winfo_exists())
+        self.assertTrue(self.root.winfo_exists())
+        window.view.printing = False
 
     def test_missing_page_does_not_report_successful_search(self):
         archive_path = self.path / "incomplete.zip"
@@ -330,6 +453,8 @@ class HelpViewTests(unittest.TestCase):
         with zipfile.ZipFile(GUIDE_PATH) as archive:
             manifest = json.loads(archive.read("manifest.json"))
             self.assertEqual(hashlib.sha256(archive.read("guide.pdf")).hexdigest(), manifest["pdf_sha256"])
+            current_pdf = Path(__file__).resolve().parent.parent / "user_guides" / "Mea_Tabula_User_Guide_Current.pdf"
+            self.assertEqual(hashlib.sha256(current_pdf.read_bytes()).hexdigest(), manifest["pdf_sha256"])
             for number in range(1, len(manifest["pages"]) + 1):
                 self.assertTrue(archive.read(f"pages/{number:03d}.png").startswith(b"\x89PNG\r\n\x1a\n"))
 
@@ -341,6 +466,8 @@ class HelpViewTests(unittest.TestCase):
         self.assertNotIn("device settings", " ".join(pages).casefold())
         self.assertIn("question-mark help button", " ".join(pages[10].casefold().split()))
         self.assertIn("about: view the application version", " ".join(pages[10].casefold().split()))
+        self.assertIn("print preview",
+                      " ".join(pages[12].casefold().split()))
         self.assertIn(r"%userprofile%\meatabula-beta\sqlite_userdate\readings.sqlite3",
                       " ".join(pages[20].casefold().split()))
         self.assertIn("reinstalling or upgrading the beta preserves",
@@ -366,6 +493,10 @@ class HelpViewTests(unittest.TestCase):
         self.assertNotIn("smoothed trend line", dashboard)
         self.assertIn("automatically assign new bluetooth readings", sessions)
         self.assertIn("remain unassigned", sessions)
+        self.assertIn("breathing guidance is optional", sessions)
+        self.assertIn("the count is visual", sessions)
+        self.assertIn("normally ends at 09:00", sessions)
+        self.assertIn("otherwise a chime", sessions)
         self.assertIn("outside purple", statistics)
         self.assertIn("135/85", statistics)
         self.assertIn("not diagnoses", statistics)
@@ -374,6 +505,75 @@ class HelpViewTests(unittest.TestCase):
         self.assertIn("custom period", report)
         self.assertIn("invalidates the preview", report)
         self.assertIn("one landscape page", report)
+
+
+class HelpPrintingTests(unittest.TestCase):
+    def test_native_dialog_uses_preview_range_and_respects_user_changes(self):
+        def select(pointer):
+            options = pointer._obj
+            self.assertEqual((options.nMinPage, options.nMaxPage), (1, 23))
+            self.assertEqual((options.nFromPage, options.nToPage), (14, 15))
+            options.hDC = 123
+            options.hDevMode = 456
+            options.hDevNames = 789
+            options.nFromPage, options.nToPage = 15, 16
+            return True
+
+        dialog = SimpleNamespace(PrintDlgW=Mock(side_effect=select), CommDlgExtendedError=Mock())
+        kernel = SimpleNamespace(GlobalFree=Mock())
+        gdi = SimpleNamespace(DeleteDC=Mock())
+        with patch("bp_app.help_print._windows_libraries", return_value=(dialog, kernel, gdi)):
+            self.assertEqual(choose_print_pages(1, 23, 14, 15), PrintSelection(123, 15, 16))
+        self.assertEqual(kernel.GlobalFree.call_count, 2)
+        gdi.DeleteDC.assert_not_called()
+
+    def test_native_dialog_cancel_and_all_pages(self):
+        dialog = SimpleNamespace(PrintDlgW=Mock(return_value=False), CommDlgExtendedError=Mock(return_value=0))
+        kernel = SimpleNamespace(GlobalFree=Mock())
+        gdi = SimpleNamespace(DeleteDC=Mock())
+        with patch("bp_app.help_print._windows_libraries", return_value=(dialog, kernel, gdi)):
+            self.assertIsNone(choose_print_pages(1, 23, 14, 14))
+
+            def select_all(pointer):
+                options = pointer._obj
+                options.hDC = 123
+                options.Flags &= ~PD_PAGENUMS
+                return True
+
+            dialog.PrintDlgW.side_effect = select_all
+            self.assertEqual(choose_print_pages(1, 23, 14, 14), PrintSelection(123, 1, 23))
+            dialog.PrintDlgW.side_effect = None
+            dialog.PrintDlgW.return_value = False
+            dialog.CommDlgExtendedError.return_value = 5
+            with self.assertRaisesRegex(OSError, "0x5"):
+                choose_print_pages(1, 23, 14, 14)
+
+    def test_print_selected_pages_and_abort_on_failure(self):
+        gdi = SimpleNamespace(
+            GetDeviceCaps=Mock(side_effect=lambda _dc, index: {8: 2400, 10: 3300, 88: 300, 90: 300}[index]),
+            StartDocW=Mock(return_value=1),
+            StartPage=Mock(return_value=1),
+            EndPage=Mock(return_value=1),
+            EndDoc=Mock(return_value=1),
+            AbortDoc=Mock(),
+            DeleteDC=Mock(),
+        )
+        selection = PrintSelection(123, 14, 15)
+        with (
+            patch("bp_app.help_print._windows_libraries", return_value=(None, None, gdi)),
+            patch("bp_app.help_print.ImageWin.Dib") as dib,
+        ):
+            print_pages(GUIDE_PATH, selection)
+            self.assertEqual(dib.call_count, 2)
+            self.assertEqual(gdi.StartPage.call_count, 2)
+            gdi.EndDoc.assert_called_once_with(123)
+            gdi.DeleteDC.assert_called_once_with(123)
+            gdi.AbortDoc.assert_not_called()
+            gdi.EndPage.side_effect = [1, 0]
+            with self.assertRaisesRegex(OSError, "page 15"):
+                print_pages(GUIDE_PATH, selection)
+            gdi.AbortDoc.assert_called_once_with(123)
+            self.assertEqual(gdi.DeleteDC.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -2,14 +2,17 @@
 
 import io
 import json
+import queue
+import threading
 import tkinter as tk
 import zipfile
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
 from .appearance import DARK_DISABLED, DARK_TEXT, apply_current_appearance
+from .help_print import choose_print_pages, print_pages, release_printer
 
 
 GUIDE_PATH = Path(__file__).parent / "assets" / "user_guide.zip"
@@ -33,6 +36,12 @@ def help_icon(master, name, color):
     elif name == "reload":
         draw.arc(points((3, 3, 17, 17)), start=45, end=315, fill=color, width=2 * scale)
         draw.line(points((12, 3, 17, 3, 17, 8)), fill=color, width=2 * scale, joint="curve")
+    elif name == "print":
+        draw.rectangle(points((5, 2, 15, 7)), outline=color, width=scale)
+        draw.rounded_rectangle(points((2, 6, 18, 14)), radius=2 * scale, outline=color, width=2 * scale)
+        draw.rectangle(points((5, 11, 15, 18)), fill=(0, 0, 0, 0), outline=color, width=scale)
+        draw.line(points((7, 14, 13, 14)), fill=color, width=scale)
+        draw.line(points((7, 16, 13, 16)), fill=color, width=scale)
     else:
         raise ValueError(f"Unknown Help icon: {name}")
     return ImageTk.PhotoImage(image.resize((20, 20), Image.Resampling.LANCZOS), master=master)
@@ -48,11 +57,19 @@ class HelpWindow(tk.Toplevel):
         self.geometry(f"{width}x{height}")
         self.view = HelpView(self)
         self.view.pack(fill="both", expand=True)
+        self.protocol("WM_DELETE_WINDOW", self.close)
         apply_current_appearance(self)
         self.view.open()
         if self.view.page_image is not None:
             self.initial_size_binding = self.view.canvas.bind("<Configure>", self.fit_initial_page, add="+")
         self.deiconify()
+
+    def close(self):
+        if self.view.printing:
+            messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
+                                parent=self)
+            return
+        self.destroy()
 
     def fit_initial_page(self, event):
         if event.width <= 1 or event.height <= 1:
@@ -93,9 +110,11 @@ def load_manifest(path):
 
 
 class HelpView(ttk.Frame):
-    def __init__(self, parent, guide_path=GUIDE_PATH):
+    def __init__(self, parent, guide_path=GUIDE_PATH, *, allow_print=True):
         super().__init__(parent, padding=8)
         self.guide_path = guide_path
+        self.allow_print = allow_print
+        self.preview_dialog = None
         self.manifest = None
         self.page_number = 0
         self.page_image = None
@@ -110,6 +129,8 @@ class HelpView(ttk.Frame):
         self.icons = {}
         self.icon_job = None
         self.status_job = None
+        self.printing = False
+        self.print_results = queue.Queue()
 
         header = ttk.Frame(self)
         header.pack(fill="x", pady=(0, 6))
@@ -136,10 +157,13 @@ class HelpView(ttk.Frame):
         self.zoom_button = ttk.Checkbutton(tools, text="Larger page", variable=self.large, command=self.show_image)
         self.zoom_button.grid(row=0, column=3, padx=(0, 10))
         self.reload_button = self.icon_button(tools, "Reload guide", self.load)
-        self.reload_button.grid(row=0, column=4)
+        self.reload_button.grid(row=0, column=4, padx=(0, 4))
+        self.print_button = self.icon_button(tools, "Print guide", self.start_print, state="disabled")
+        if self.allow_print:
+            self.print_button.grid(row=0, column=5)
         self.icon_buttons = {
             "previous": self.previous_button, "next": self.next_button,
-            "search": self.search_button, "reload": self.reload_button,
+            "search": self.search_button, "reload": self.reload_button, "print": self.print_button,
         }
         self.refresh_icons()
         self.bind("<<ThemeChanged>>", self.schedule_icons, add="+")
@@ -225,17 +249,81 @@ class HelpView(ttk.Frame):
             self.previous_button.configure(state="disabled")
             self.next_button.configure(state="disabled")
             self.search_button.configure(state="disabled")
+            self.print_button.configure(state="disabled")
             self.status.set(f"Could not load the user guide: {exc}. Check the installation and select Reload guide.")
             return
         self.manifest = manifest
         self.section.configure(values=tuple(item["title"] for item in manifest["sections"]), state="readonly")
         self.search_button.configure(state="normal")
+        self.print_button.configure(state="normal" if self.allow_print else "disabled")
         self.last_search = ""
         self.show_page(1)
 
     def open(self):
         if self.manifest is None:
             self.load()
+
+    def start_print(self):
+        if self.manifest is None or self.printing:
+            return
+        if self.preview_dialog is not None and self.preview_dialog.winfo_exists():
+            self.preview_dialog.lift()
+            return
+        self.preview_dialog = PrintPreviewDialog(self)
+
+    def print_range(self, first_page, last_page, parent):
+        if self.manifest is None or self.printing:
+            return False
+        try:
+            selection = choose_print_pages(
+                parent.winfo_id(), len(self.manifest["pages"]), first_page, last_page,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.status.set("Could not open the print dialog.")
+            messagebox.showerror("Could not print user guide", str(exc), parent=parent)
+            return False
+        if selection is None:
+            self.status.set("Printing cancelled.")
+            return False
+        self.printing = True
+        self.print_button.configure(state="disabled")
+        self.reload_button.configure(state="disabled")
+        self.status.set("Sending the selected guide pages to the printer...")
+
+        def worker():
+            try:
+                print_pages(self.guide_path, selection)
+                self.print_results.put(None)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as exc:
+                self.print_results.put(exc.with_traceback(None))
+
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError as exc:
+            release_printer(selection)
+            self.printing = False
+            self.print_button.configure(state="normal")
+            self.reload_button.configure(state="normal")
+            self.status.set("Could not start printing.")
+            messagebox.showerror("Could not print user guide", str(exc), parent=parent)
+            return False
+        self.after(100, self.check_print)
+        return True
+
+    def check_print(self):
+        try:
+            error = self.print_results.get_nowait()
+        except queue.Empty:
+            self.after(100, self.check_print)
+            return
+        self.printing = False
+        self.print_button.configure(state="normal")
+        self.reload_button.configure(state="normal")
+        if error is not None:
+            self.status.set("The guide could not be sent to the printer.")
+            messagebox.showerror("Could not print user guide", str(error), parent=self.winfo_toplevel())
+            return
+        self.status.set("The selected guide pages were sent to the printer.")
 
     def show_page(self, number):
         if self.manifest is None or not 1 <= number <= len(self.manifest["pages"]):
@@ -345,3 +433,75 @@ class HelpView(ttk.Frame):
             if not amount and event.delta:
                 amount = -1 if event.delta > 0 else 1
         return self.scroll_by(horizontal, amount)
+
+
+class PrintPreviewDialog(tk.Toplevel):
+    def __init__(self, owner):
+        super().__init__(owner.winfo_toplevel())
+        self.owner = owner
+        self.title("Print preview")
+        self.transient(owner.winfo_toplevel())
+        width = min(800, max(320, self.winfo_screenwidth() - 60))
+        height = min(800, max(320, self.winfo_screenheight() - 100))
+        self.geometry(f"{width}x{height}")
+        self.first_page = tk.StringVar(master=self, value=str(owner.page_number))
+        self.last_page = tk.StringVar(master=self, value=str(owner.page_number))
+
+        controls = ttk.Frame(self, padding=8)
+        controls.pack(side="bottom", fill="x")
+        note = ttk.Label(
+            controls, text="Use the arrows above to preview pages. Printer margins and scaling may vary.",
+            justify="left",
+        )
+        note.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
+        controls.bind("<Configure>", lambda event: note.configure(wraplength=max(1, event.width - 16)))
+        ttk.Label(controls, text="Pages from").grid(row=1, column=0, sticky="w")
+        ttk.Entry(controls, textvariable=self.first_page, width=5).grid(row=1, column=1, padx=4)
+        ttk.Label(controls, text="to").grid(row=1, column=2)
+        ttk.Entry(controls, textvariable=self.last_page, width=5).grid(row=1, column=3, padx=4)
+        ttk.Button(controls, text="Current page", command=self.use_current_page).grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Button(controls, text="All pages", command=self.use_all_pages).grid(
+            row=2, column=2, columnspan=2, sticky="e", pady=(6, 0))
+        actions = ttk.Frame(controls)
+        actions.grid(row=3, column=0, columnspan=4, sticky="e", pady=(8, 0))
+        self.cancel_button = ttk.Button(actions, text="Cancel", command=self.destroy)
+        self.cancel_button.pack(side="left", padx=(0, 5))
+        self.print_button = ttk.Button(actions, text="Print...", command=self.confirm)
+        self.print_button.pack(side="left")
+
+        self.view = HelpView(self, owner.guide_path, allow_print=False)
+        self.view.pack(fill="both", expand=True)
+        apply_current_appearance(self)
+        self.view.open()
+        if self.view.manifest is not None:
+            self.view.show_page(owner.page_number)
+        self.grab_set()
+
+    def use_current_page(self):
+        page = str(self.view.page_number)
+        self.first_page.set(page)
+        self.last_page.set(page)
+
+    def use_all_pages(self):
+        if self.view.manifest is not None:
+            self.first_page.set("1")
+            self.last_page.set(str(len(self.view.manifest["pages"])))
+
+    def confirm(self):
+        if self.view.manifest is None or self.view.page_image is None:
+            messagebox.showerror("Preview unavailable", "Reload the guide and try again.", parent=self)
+            return
+        try:
+            first = int(self.first_page.get().strip())
+            last = int(self.last_page.get().strip())
+        except ValueError:
+            first, last = 0, 0
+        if not 1 <= first <= last <= len(self.view.manifest["pages"]):
+            messagebox.showerror(
+                "Invalid print range", f"Enter a page range from 1 to {len(self.view.manifest['pages'])}.",
+                parent=self,
+            )
+            return
+        if self.owner.print_range(first, last, self):
+            self.destroy()

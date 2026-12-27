@@ -1,5 +1,11 @@
 """Timed prompts for a home blood pressure measurement session."""
 
+import base64
+import json
+import os
+import queue
+import subprocess
+import threading
 import time
 import tkinter as tk
 import winsound
@@ -7,6 +13,55 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .appearance import apply_current_appearance
+
+
+BREATHING_STAGES = (
+    ("Settle into position",
+     "Sit back with your spine supported, feet flat and legs uncrossed. Rest your cuffed arm on the table "
+     "at heart level, palm up. Relax your shoulders, jaw and hands. Stay still and quiet."),
+    ("Find your natural rhythm",
+     "Close your eyes gently or soften your gaze. Notice the air moving in and out through your nose. "
+     "Feel your body against the chair and your feet on the floor. Let any tension settle."),
+    ("Slow, comfortable breathing",
+     "If it helps, rest your free hand on your lower belly. Breathe in gently through your nose and out "
+     "through your nose or softly parted lips, for five seconds each. Let your belly move softly and keep "
+     "your shoulders relaxed. Do not force or strain; stop if uncomfortable."),
+    ("Return to normal breathing",
+     "Let go of counting and breathe normally. Keep your arm relaxed, back supported and feet flat. "
+     "Sit quietly until the first reading."),
+)
+
+
+def powershell_path():
+    system_root = os.environ.get("SystemRoot")
+    if not system_root:
+        raise OSError("Windows system path is unavailable")
+    return Path(system_root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+
+
+def installed_voices():
+    script = (
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "Add-Type -AssemblyName System.Speech; "
+        "$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "try { $items = @($voice.GetInstalledVoices() | Where-Object { $_.Enabled } | "
+        "ForEach-Object { @{name = $_.VoiceInfo.Name; gender = $_.VoiceInfo.Gender.ToString()} }); "
+        "ConvertTo-Json -InputObject $items -Compress } finally { $voice.Dispose() }"
+    )
+    result = subprocess.run(
+        [str(powershell_path()), "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True, encoding="utf-8", timeout=15, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Windows voice discovery failed (error {result.returncode}): {result.stderr.strip()}")
+    voices = json.loads(result.stdout)
+    if not isinstance(voices, list) or any(
+        not isinstance(voice, dict) or not isinstance(voice.get("name"), str)
+        or not isinstance(voice.get("gender"), str) for voice in voices
+    ):
+        raise ValueError("Windows returned an invalid voice list")
+    return voices
 
 
 class MonitoringProtocolDialog(tk.Toplevel):
@@ -17,13 +72,30 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.title("Prompted blood pressure monitoring protocol")
         self.phase = "ready"
         self.phase_started = 0.0
+        self.started_at = 0.0
         self.timer_id = None
         self.noise_file = Path(__file__).parent / "assets" / "audiocheck.net_pinknoise.wav"
+        self.chime_file = Path(__file__).parent / "assets" / "reading_chime.wav"
         self.noise_enabled = tk.BooleanVar(master=self, value=False)
         self.noise_playing = False
+        self.breathing_enabled = tk.BooleanVar(master=self, value=False)
+        self.speech_enabled = tk.BooleanVar(master=self, value=False)
+        self.speech_process = None
+        self.speech_is_reading = False
+        self.voice_results = queue.Queue()
+        self.voice_job = None
+        self.voices_started = False
+        self.voice_names = {}
+        self.voice_choice = tk.StringVar(master=self, value="Windows default")
+        self.voice_status = tk.StringVar(master=self)
+        self.breathing_stage = None
         self.clock_text = tk.StringVar(master=self, value="00:00")
         self.phase_text = tk.StringVar(master=self, value="Press Start and remain seated.")
         self.prompt_text = tk.StringVar(master=self, value="Ready to begin")
+        self.breathing_title = tk.StringVar(master=self)
+        self.breathing_text = tk.StringVar(master=self)
+        self.breathing_count = tk.StringVar(master=self)
+        self.speech_status = tk.StringVar(master=self)
 
         content = ttk.Frame(self, padding=16)
         content.pack(fill="both", expand=True)
@@ -34,16 +106,47 @@ class MonitoringProtocolDialog(tk.Toplevel):
         ttk.Label(content, textvariable=self.phase_text, font=("TkDefaultFont", 11)).pack()
         ttk.Label(content, textvariable=self.prompt_text, font=("TkDefaultFont", 15, "bold"),
                   wraplength=620, justify="center").pack(pady=(12, 8))
-        ttk.Label(
+        self.breathing_card = tk.Frame(content, background="#d9eeec", padx=12, pady=8)
+        tk.Label(self.breathing_card, text="Breathing guidance", background="#d9eeec",
+                 foreground="#145a5a", font=("TkDefaultFont", 12, "bold")).pack()
+        tk.Label(self.breathing_card, textvariable=self.breathing_title, background="#d9eeec",
+                 foreground="#173238", font=("TkDefaultFont", 11, "bold")).pack()
+        tk.Label(self.breathing_card, textvariable=self.breathing_text, background="#d9eeec",
+                 foreground="#173238", wraplength=590, justify="center").pack(fill="x")
+        tk.Label(self.breathing_card, textvariable=self.breathing_count, background="#d9eeec",
+                 foreground="#145a5a", font=("TkDefaultFont", 22, "bold")).pack()
+        self.safety_label = ttk.Label(
             content,
             text="The app cannot detect when you take a reading. Ensure the actual readings are at least "
                  "one minute apart; if you miss a prompt, restart or follow your clinician's advice.",
             wraplength=620, justify="left",
-        ).pack(anchor="w", pady=(0, 10))
-        self.noise_button = ttk.Checkbutton(
-            content, text="Pink noise", variable=self.noise_enabled, command=self.toggle_noise,
         )
-        self.noise_button.pack(anchor="center", pady=(0, 8))
+        self.safety_label.pack(anchor="w", pady=(0, 10))
+        options = ttk.Frame(content)
+        options.pack(anchor="center")
+        self.breathing_button = ttk.Checkbutton(
+            options, text="Breathing guidance", variable=self.breathing_enabled, command=self.toggle_breathing,
+        )
+        self.breathing_button.pack(side="left", padx=6)
+        self.noise_button = ttk.Checkbutton(
+            options, text="Pink noise", variable=self.noise_enabled, command=self.toggle_noise,
+        )
+        self.noise_button.pack(side="left", padx=6)
+        self.speech_button = ttk.Checkbutton(
+            content, text="Spoken guidance", variable=self.speech_enabled, command=self.toggle_speech,
+            state="disabled",
+        )
+        self.speech_button.pack(anchor="center")
+        voice_row = ttk.Frame(content)
+        voice_row.pack(anchor="center")
+        ttk.Label(voice_row, text="Voice:").pack(side="left", padx=(0, 5))
+        self.voice_picker = ttk.Combobox(
+            voice_row, textvariable=self.voice_choice, values=("Windows default",), state="disabled", width=30,
+        )
+        self.voice_picker.pack(side="left")
+        ttk.Label(content, textvariable=self.voice_status, wraplength=620, justify="center").pack(anchor="center")
+        ttk.Label(content, textvariable=self.speech_status, wraplength=620, justify="center").pack(
+            anchor="center", pady=(0, 8))
         buttons = ttk.Frame(content)
         buttons.pack(anchor="center")
         self.start_button = ttk.Button(buttons, text="Start", command=self.start)
@@ -77,6 +180,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
             return
         self.phase = "rest"
         self.phase_started = time.monotonic()
+        self.started_at = self.phase_started
         self.start_button.configure(state="disabled")
         self.phase_text.set("Resting before the first reading")
         self.prompt_text.set("Remain seated and relaxed")
@@ -85,38 +189,37 @@ class MonitoringProtocolDialog(tk.Toplevel):
 
     def tick(self):
         self.timer_id = None
+        self.check_speech()
         now = time.monotonic()
         elapsed = max(0, int(now - self.phase_started))
+        if self.phase in ("rest", "pause", "interval"):
+            total = max(0, int(now - self.started_at))
+            self.clock_text.set(f"{total // 60:02d}:{total % 60:02d}")
         if self.phase == "rest":
             if elapsed >= 300:
                 self.phase = "pause"
                 self.phase_started = now
-                self.clock_text.set("05:00")
-                self.phase_text.set("Stopwatch paused for one minute")
+                self.phase_text.set("First reading: wait for one minute")
                 self.prompt_text.set("Take first blood pressure reading")
-                self.sync_noise()
-                self.bell()
+                self.update_breathing()
+                self.prompt_reading("Take the first blood pressure reading. Stay still and breathe normally. "
+                                    "Wait at least one minute between readings.")
             else:
-                self.clock_text.set(f"{elapsed // 60:02d}:{elapsed % 60:02d}")
+                self.update_breathing(elapsed)
         elif self.phase == "pause":
             if elapsed >= 60:
                 self.phase = "interval"
                 self.phase_started = now
-                self.phase_text.set("Stopwatch running for another three minutes")
+                self.phase_text.set("Remain seated for another three minutes")
                 self.prompt_text.set("Remain still and relaxed")
                 self.sync_noise()
         elif self.phase == "interval":
             if elapsed >= 180:
                 self.phase = "complete"
-                self.clock_text.set("08:00")
                 self.phase_text.set("Stopwatch stopped")
                 self.prompt_text.set("Take second blood pressure reading")
-                self.sync_noise()
-                self.bell()
-            else:
-                total = 300 + elapsed
-                self.clock_text.set(f"{total // 60:02d}:{total % 60:02d}")
-        if self.phase in ("rest", "pause", "interval"):
+                self.prompt_reading("Take the second blood pressure reading. Stay still and breathe normally.")
+        if self.phase in ("rest", "pause", "interval") or self.speech_process is not None:
             self.timer_id = self.after(100, self.tick)
 
     def reset(self):
@@ -124,6 +227,8 @@ class MonitoringProtocolDialog(tk.Toplevel):
             self.after_cancel(self.timer_id)
             self.timer_id = None
         self.phase = "ready"
+        self.stop_speech()
+        self.update_breathing()
         self.sync_noise()
         self.clock_text.set("00:00")
         self.phase_text.set("Press Start and remain seated.")
@@ -135,9 +240,199 @@ class MonitoringProtocolDialog(tk.Toplevel):
             self.after_cancel(self.timer_id)
             self.timer_id = None
         self.phase = "ready"
-        if not self.sync_noise():
+        speech_stopped = self.stop_speech()
+        noise_stopped = self.sync_noise()
+        if not speech_stopped or not noise_stopped:
             return False
+        if self.voice_job is not None:
+            self.after_cancel(self.voice_job)
+            self.voice_job = None
         self.destroy()
+        return True
+
+    def toggle_breathing(self):
+        if not self.breathing_enabled.get():
+            if not self.stop_speech():
+                self.breathing_enabled.set(True)
+                return
+            self.speech_enabled.set(False)
+            self.speech_button.configure(state="disabled")
+            self.voice_picker.configure(state="disabled")
+            self.speech_status.set("")
+        else:
+            self.speech_button.configure(state="normal")
+        self.breathing_stage = None
+        elapsed = max(0, int(time.monotonic() - self.phase_started)) if self.phase == "rest" else None
+        self.update_breathing(elapsed)
+
+    def update_breathing(self, elapsed=None):
+        if not self.breathing_enabled.get() or self.phase not in ("ready", "rest"):
+            self.breathing_card.pack_forget()
+            self.breathing_stage = None
+            return
+        if not self.breathing_card.winfo_manager():
+            self.breathing_card.pack(fill="x", before=self.safety_label, pady=(0, 10))
+        if self.phase == "ready":
+            self.breathing_title.set("Ready to begin")
+            self.breathing_text.set("Guidance starts when you press Start. Follow your clinician's advice.")
+            self.breathing_count.set("")
+            self.breathing_stage = None
+            return
+        if elapsed is None:
+            elapsed = max(0, int(time.monotonic() - self.phase_started))
+        stage = 0 if elapsed < 60 else 1 if elapsed < 120 else 2 if elapsed < 240 else 3
+        title, text = BREATHING_STAGES[stage]
+        if stage == 2:
+            cycle = (elapsed - 120) % 10
+            direction = "Breathe in gently" if cycle < 5 else "Breathe out gently"
+            count = f"{direction}: {cycle % 5 + 1}"
+        else:
+            count = ""
+        if self.breathing_count.get() != count:
+            self.breathing_count.set(count)
+        if stage != self.breathing_stage:
+            self.breathing_stage = stage
+            self.breathing_title.set(title)
+            self.breathing_text.set(text)
+            if self.speech_enabled.get():
+                self.speak(f"{title}. {text}")
+
+    def toggle_speech(self):
+        if not self.speech_enabled.get():
+            if not self.stop_speech():
+                self.speech_enabled.set(True)
+                return
+            self.speech_status.set("")
+            self.voice_picker.configure(state="disabled")
+        else:
+            if not self.voices_started:
+                self.discover_voices()
+            elif self.voice_names:
+                self.voice_picker.configure(state="readonly")
+            if self.phase == "rest":
+                self.breathing_stage = None
+                self.update_breathing()
+
+    def discover_voices(self):
+        self.voices_started = True
+        self.voice_status.set("Finding installed Windows voices...")
+
+        def worker():
+            try:
+                self.voice_results.put((installed_voices(), None))
+            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+                self.voice_results.put((None, str(exc)))
+
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError as exc:
+            self.voices_started = False
+            self.voice_status.set(f"Voice selection unavailable: {exc}. Windows default will be used.")
+            return
+        self.voice_job = self.after(100, self.receive_voices)
+
+    def receive_voices(self):
+        self.voice_job = None
+        try:
+            voices, error = self.voice_results.get_nowait()
+        except queue.Empty:
+            self.voice_job = self.after(100, self.receive_voices)
+            return
+        if error is not None:
+            self.voice_status.set(f"Voice selection unavailable: {error}. Windows default will be used.")
+            return
+        self.voice_names = {
+            f"{voice['name']} ({voice['gender']})": voice["name"] for voice in voices
+        }
+        self.voice_picker.configure(values=("Windows default", *self.voice_names))
+        if self.voice_names and self.speech_enabled.get():
+            self.voice_picker.configure(state="readonly")
+        if not self.voice_names:
+            self.voice_status.set("No compatible Windows voices were found.")
+        else:
+            genders = {voice["gender"].casefold() for voice in voices}
+            missing = [gender for gender in ("male", "female") if gender not in genders]
+            self.voice_status.set(
+                f"No Windows voice labelled {' or '.join(missing)} is available." if missing else ""
+            )
+
+    def speak(self, text, *, reading=False):
+        if not self.stop_speech():
+            self.speech_enabled.set(False)
+            return False
+        name = self.voice_names.get(self.voice_choice.get())
+        select = f"$voice.SelectVoice('{name.replace(chr(39), chr(39) * 2)}'); " if name else ""
+        script = (
+            "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Speech; "
+            "$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"try {{ {select}$voice.Speak('{text.replace(chr(39), chr(39) * 2)}') }} "
+            "finally { $voice.Dispose() }"
+        )
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        try:
+            self.speech_process = subprocess.Popen(
+                [str(powershell_path()), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        except OSError as exc:
+            self.speech_enabled.set(False)
+            self.voice_picker.configure(state="disabled")
+            self.speech_status.set(f"Spoken guidance could not start: {exc}. Visual guidance continues.")
+            return False
+        self.speech_is_reading = reading
+        self.speech_status.set("Spoken stage guidance is on; the breathing count is shown on screen.")
+        return True
+
+    def prompt_reading(self, text):
+        noise_stopped = self.sync_noise()
+        if self.breathing_enabled.get() and self.speech_enabled.get() and self.speak(text, reading=True):
+            return
+        if noise_stopped:
+            self.play_chime()
+        else:
+            self.bell()
+
+    def play_chime(self):
+        try:
+            if not self.chime_file.is_file():
+                raise FileNotFoundError("The reading chime is missing")
+            winsound.PlaySound(
+                str(self.chime_file), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+            )
+        except (OSError, RuntimeError) as exc:
+            self.speech_status.set(f"Could not play reading chime: {exc}. Using the system alert.")
+            self.bell()
+
+    def check_speech(self):
+        if self.speech_process is None:
+            return
+        result = self.speech_process.poll()
+        if result is not None:
+            self.speech_process = None
+            if result != 0:
+                self.speech_enabled.set(False)
+                self.voice_picker.configure(state="disabled")
+                self.speech_status.set(f"Spoken guidance failed (error {result}). Visual guidance continues.")
+                if self.speech_is_reading and self.phase in ("pause", "complete"):
+                    if self.noise_playing:
+                        self.bell()
+                    else:
+                        self.play_chime()
+            self.speech_is_reading = False
+
+    def stop_speech(self):
+        if self.speech_process is None:
+            return True
+        try:
+            if self.speech_process.poll() is None:
+                self.speech_process.terminate()
+                self.speech_process.wait(timeout=0.5)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            self.speech_status.set(f"Could not stop spoken guidance: {exc}. Try again.")
+            return False
+        self.speech_process = None
+        self.speech_is_reading = False
         return True
 
     def toggle_noise(self):

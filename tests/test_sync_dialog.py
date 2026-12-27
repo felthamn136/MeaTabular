@@ -149,6 +149,51 @@ class SyncDialogTests(unittest.TestCase):
         self.assertTrue(self.app.scan_button.instate(["!disabled"]))
         self.assertTrue(self.app.download_button.instate(["!disabled"]))
 
+    def test_pairing_requires_valid_selection_and_confirmation(self):
+        with (
+            patch("bp_app.display.pair_device") as pair,
+            patch("bp_app.display.messagebox.askyesno", return_value=False) as confirm,
+            patch("bp_app.display.messagebox.showerror") as error,
+        ):
+            self.app.address.set("")
+            self.app.pair_button.invoke()
+            error.assert_called_once()
+            confirm.assert_not_called()
+            self.app.address.set("11:22:33:44:55:66")
+            self.app.pair_button.invoke()
+            confirm.assert_called_once()
+            pair.assert_not_called()
+        self.assertFalse(self.app.busy)
+        self.assertFalse(self.database.exists())
+
+    def test_pairing_success_is_separate_from_readings_and_saved_selection(self):
+        with (
+            patch("bp_app.display.pair_device") as pair,
+            patch("bp_app.display.messagebox.askyesno", return_value=True),
+            patch("bp_app.display.messagebox.showinfo") as success,
+        ):
+            self.app.pair_button.invoke()
+            self.wait_for_transfer()
+        pair.assert_called_once_with(self.data.resolve(), "11:22:33:44:55:66", "HEM-7600T")
+        success.assert_called_once()
+        self.assertIn("Connect and save", self.app.device_status.get())
+        self.assertTrue(self.app.pair_button.instate(["!disabled"]))
+        self.assertFalse(self.database.exists())
+        self.assertFalse(self.app.device_selection_path.exists())
+
+    def test_pairing_failure_warns_configuration_may_have_changed(self):
+        with (
+            patch("bp_app.display.pair_device", side_effect=RuntimeError("worker failed")),
+            patch("bp_app.display.messagebox.askyesno", return_value=True),
+            patch("bp_app.display.messagebox.showerror") as error,
+        ):
+            self.app.pair_button.invoke()
+            self.wait_for_transfer()
+        self.assertIn("may have changed", error.call_args.args[1])
+        self.assertIn("worker failed", error.call_args.args[1])
+        self.assertTrue(self.app.pair_button.instate(["!disabled"]))
+        self.assertFalse(self.database.exists())
+
     def test_failed_connection_preserves_previously_saved_device(self):
         previous = DeviceSelection("HEM-7600T", "11:22:33:44:55:66", "Previous monitor")
         save_device_selection(self.app.device_selection_path, previous)
@@ -429,6 +474,10 @@ class SyncDialogTests(unittest.TestCase):
         self.assertIn("90 seconds", error.details)
 
     def test_friendly_reasons_distinguish_known_and_unknown_failures(self):
+        self.assertIn(
+            "Pair monitor",
+            describe_transfer_error(RuntimeError("entered pairing key does not match stored one."), "reading"),
+        )
         self.assertIn("timed out", describe_transfer_error(subprocess.TimeoutExpired("worker", 90), "reading"))
         self.assertIn("Bluetooth address", describe_transfer_error(RuntimeError("not a valid mac address or UUID"), "reading"))
         self.assertIn("component", describe_transfer_error(RuntimeError("ModuleNotFoundError: missing"), "reading"))

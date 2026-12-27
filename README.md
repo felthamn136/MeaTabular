@@ -38,8 +38,10 @@ Reinstallation or upgrade preserves beta readings. Close all copies of the app
 before setup and do not reopen them until it finishes. If a beta database is found, setup
 creates a checked `readings.pre-installer-*.sqlite3` backup alongside it;
 setup stops if the backup fails. Setup does not create, migrate or delete the
-readings database. Uninstall leaves the database, backups, settings and transfer
-files in place.
+readings database. Uninstall offers to remove the beta database, backups, settings
+and transfer files; keeping them is the default. Silent uninstall always keeps
+them. Exports and backups saved elsewhere and the Windows Bluetooth pairing are
+not removed.
 
 For build instructions, see
 [Build the Windows test installer](<docs/BP Test Display.md#build-the-windows-test-installer>).
@@ -54,7 +56,7 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.1`, not a released version.
+`0.2.0-beta.2`, not a released version.
 
 The application version is defined in
 [bp_app/assets/app_version.txt](bp_app/assets/app_version.txt). The About tab
@@ -79,12 +81,15 @@ python -m pip install -r .\requirements.txt -r .\omblepy\requirements.txt
 python .\bp_test_display.py
 ```
 
-In **Device Setup**, select the model, put the already-paired monitor into
-transfer mode, and find or enter its address. Confirm the device yourself:
-Bluetooth names do not prove its model. The app imports user 1, does not pair
-devices or change monitor settings, and has only been tested with the Evolv.
-For subsequent transfers, put the monitor into transfer mode and select
-**Synchronise** on the Dashboard.
+In **Device Setup**, select the model and find or enter the monitor's address.
+Confirm the device yourself: Bluetooth names do not prove its model. For a new
+or reset monitor, select **Pair monitor**, follow the pairing-mode instructions
+and approve any Windows pairing prompt. Pairing changes the monitor's pairing
+configuration and can affect other connections. Then put it in transfer mode
+and select **Connect and save device**. The app imports user 1 and has only been
+tested with the Evolv. For subsequent transfers, use **Synchronise** on the
+Dashboard. **Forget saved device** removes the saved selection only; it does
+not remove the Windows Bluetooth bond or change the monitor.
 
 ## Data, privacy and backups
 

@@ -21,7 +21,13 @@ offline in a separate window that can remain open alongside the application.
 The section selector and arrow buttons navigate its original pages. Enter a
 word or phrase and select the magnifying glass to find the next matching page;
 the refresh icon reloads the guide. Hover over or focus an icon to see its
-label. Pages automatically fit the Help window and resize with it. Select
+label. Select the **Print guide** printer icon to open print preview on the current
+page. Use the arrows to review pages, then choose a range, **Current page** or
+**All pages**. Select **Print** to open the Windows print dialog with that range
+selected; choose a printer or **Microsoft Print to PDF** and confirm. Printer
+margins and scaling may vary from the preview. Cancel closes without
+printing. Help reports when the selected pages have been sent to the printer,
+not whether the printer has finished. Pages automatically fit the Help window and resize with it. Select
 **Larger page** to zoom in. Use the mouse wheel to move vertically and
 Shift+mouse wheel to move horizontally. You can also focus the page and use
 the arrow keys or Page Up and Page Down.
@@ -208,13 +214,25 @@ clinical assessment. Missing events do not imply non-compliance.
 
 For guided timing, select **Prompted BP Protocol** on
 Dashboard and press Start. The stopwatch prompts for the first reading at five
-minutes, pauses for one minute, then runs for three more minutes before prompting
-for the second reading and stopping. Reset starts the process over. The app
+minutes, continues through the one-minute reading period and three more minutes,
+then prompts for the second reading and stops, normally at 09:00. Reset starts the process over. The app
 cannot detect actual readings: ensure they are at least one minute apart. The
 popup summarises NICE guidance; this specific timer sequence is a prompting aid,
 not a NICE requirement. The timer does not save readings.
-Tick **Pink noise** to loop a local WAV file during the running phases. It stops
-during the one-minute pause and when the timer finishes, resets or closes. The
+**Breathing guidance** is optional and independent of pink noise. During the
+first five minutes it displays settling and natural-breathing instructions,
+then a visual five-second in/out count, followed by normal breathing. Stop if
+uncomfortable; paced breathing may affect readings, so follow the clinician's
+instructions. **Spoken guidance** optionally reads stage instructions using a
+local Windows voice; the count is visual. Select an installed compatible voice
+by name and reported gender; availability varies and voices are not bundled.
+Voice changes take effect at the next spoken prompt. Reading prompts use speech
+when enabled and otherwise a chime; if speech fails, the chime is used instead.
+An audio error is displayed without stopping the timer or visual guidance. The
+reading prompt timings are unchanged.
+Tick **Pink noise** to loop a local WAV file during the initial rest and final
+three-minute interval. It stops during the one-minute reading period and when
+the timer finishes, resets or closes. The
 recording is included in the application; if unavailable, choose a local WAV.
 Use the computer's audio controls to adjust the volume. [AudioCheck](https://www.audiocheck.net/)
 states that its tests are for personal and educational use; commercial use
@@ -310,19 +328,25 @@ and reports; movement and heartbeat indicators are not recorded for them.
 An unsaved history note is preserved, and its history refresh is deferred
 until the note is saved or cancelled.
 
-The display uses the included `omblepy` source by default. On **Device
-Settings**, choose the monitor model, put the paired device in Bluetooth
-transfer mode, and select **Find nearby devices**. Choose your monitor by name
-and address, or enter its Bluetooth address manually, then select **Connect
-and save device**. A nearby name does not prove a monitor's model; confirm the
-selected device yourself. This app does not pair monitors or change their
-settings. It imports user 1 readings into the current person's database.
+The display uses the included `omblepy` source by default. In **Device Setup**,
+choose the monitor model and find or enter its Bluetooth address. A nearby name
+does not prove a monitor's model; confirm the selected device yourself. For a
+new or reset monitor, select **Pair monitor**, put the monitor into pairing
+mode and confirm the operation. On Evolv, hold the Bluetooth button until `-P-`
+blinks. Windows may ask permission to connect or pair: if the prompt is for
+your monitor, select **Yes**, **Allow** or **Pair**, as shown. Wording varies by
+Windows version; check the taskbar if the prompt is hidden and do not approve
+an unfamiliar device. Wait for the app's pairing result. Pairing changes the
+monitor's pairing configuration and may affect other connections. Once paired,
+put it in normal Bluetooth transfer mode and select **Connect and save device**.
+The app imports user 1 readings into the current person's database.
 Only the Evolv has been tested in this app; the other listed models have basic
 readout support in Omblepy but require app-level hardware testing.
 
 After a successful transfer, the selected model, address and advertised name
 are saved in `device.json` alongside the database, separately from readings.
-**Forget saved device** removes those details. For later transfers, select
+**Forget saved device** removes those details only; it does not remove the
+Windows Bluetooth bond or change the monitor. For later transfers, select
 **Synchronise** on Dashboard, activate the paired monitor's normal Bluetooth
 transfer mode, and select **Start synchronisation**. The
 progress bar advances through preparation, reading, saving and display refresh.
@@ -338,7 +362,12 @@ The Dashboard refreshes when visible or reopened. Select **Refresh** to reload
 its readings and personal ranges manually without changing the current chart
 settings or applied date range. Measurement History refreshes
 after a successful transfer, unless a note has unsaved edits. A transfer can
-also be started from **Device Setup**. The monitor must already be paired.
+also be started from **Device Setup**. The monitor must already be paired. If
+the app reports a pairing-key mismatch, use **Pair monitor** before trying
+again. If pairing fails, the monitor's configuration may have changed; check
+the error before retrying. Do not reset the monitor as a routine troubleshooting
+step. Remove Bluetooth addresses and personal information before sharing
+technical details.
 
 Omblepy is included as a Git submodule from
 [felthamn136/omblepy](https://github.com/felthamn136/omblepy). A different
@@ -432,7 +461,12 @@ It verifies the SQLite
 integrity, foreign keys and recognized readings table and aborts if backup
 fails. Backups are stored alongside the source as
 `readings.pre-installer-*.sqlite3` and contain unencrypted health data.
-Uninstall leaves the database, backups, settings and transfer files untouched.
+During interactive uninstall, choose whether to keep the data (the default) or
+permanently remove the beta data folders and all their contents, including the
+database, backups, settings and transfer files. Removing data requires a second
+confirmation; close the app first. Silent uninstall always keeps the data.
+Linked folders are not followed, and exported files or backups saved elsewhere
+and the Windows Bluetooth pairing are not removed. Check those separately.
 Keep a separate protected backup; the installer does not configure encryption.
 
 One real monitor reading has been transferred successfully. The installer

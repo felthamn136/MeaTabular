@@ -1,17 +1,26 @@
+import base64
+import json
 import time
 import tempfile
 import tkinter as tk
 import unittest
+import wave
 import winsound
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from bp_app.display import ReadingDisplay
-from bp_app.monitoring_protocol_view import MonitoringProtocolDialog
+from bp_app.monitoring_protocol_view import MonitoringProtocolDialog, installed_voices
 
 
 class MonitoringProtocolTests(unittest.TestCase):
     def setUp(self):
+        voices = patch.object(MonitoringProtocolDialog, "discover_voices")
+        voices.start()
+        self.addCleanup(voices.stop)
+        sounds = patch("bp_app.monitoring_protocol_view.winsound.PlaySound")
+        sounds.start()
+        self.addCleanup(sounds.stop)
         self.root = tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
@@ -28,7 +37,7 @@ class MonitoringProtocolTests(unittest.TestCase):
             patch("bp_app.monitoring_protocol_view.time.monotonic") as clock,
             patch.object(dialog, "after", return_value="scheduled"),
             patch.object(dialog, "after_cancel") as cancel,
-            patch.object(dialog, "bell") as bell,
+            patch.object(dialog, "play_chime") as chime,
         ):
             clock.return_value = 1000
             dialog.start_button.invoke()
@@ -47,23 +56,24 @@ class MonitoringProtocolTests(unittest.TestCase):
 
             clock.return_value = 1359
             dialog.tick()
-            self.assertEqual(dialog.clock_text.get(), "05:00")
+            self.assertEqual(dialog.clock_text.get(), "05:59")
             self.assertEqual(dialog.phase, "pause")
             self.assertEqual(dialog.prompt_text.get(), "Take first blood pressure reading")
             clock.return_value = 1360
             dialog.tick()
             self.assertEqual(dialog.phase, "interval")
+            self.assertEqual(dialog.clock_text.get(), "06:00")
             self.assertEqual(dialog.prompt_text.get(), "Remain still and relaxed")
             clock.return_value = 1539
             dialog.tick()
-            self.assertEqual(dialog.clock_text.get(), "07:59")
+            self.assertEqual(dialog.clock_text.get(), "08:59")
             clock.return_value = 1540
             dialog.tick()
-            self.assertEqual(dialog.clock_text.get(), "08:00")
+            self.assertEqual(dialog.clock_text.get(), "09:00")
             self.assertEqual(dialog.prompt_text.get(), "Take second blood pressure reading")
             self.assertEqual(dialog.phase, "complete")
             self.assertIsNone(dialog.timer_id)
-            self.assertEqual(bell.call_count, 2)
+            self.assertEqual(chime.call_count, 2)
 
             dialog.reset()
             self.assertEqual(dialog.clock_text.get(), "00:00")
@@ -86,6 +96,7 @@ class MonitoringProtocolTests(unittest.TestCase):
             clock.return_value = 1000
             dialog.tick()
             self.assertEqual(dialog.phase, "pause")
+            self.assertEqual(dialog.clock_text.get(), "16:40")
             self.assertEqual(dialog.prompt_text.get(), "Take first blood pressure reading")
             clock.return_value = 1059
             dialog.tick()
@@ -93,6 +104,250 @@ class MonitoringProtocolTests(unittest.TestCase):
             clock.return_value = 1060
             dialog.tick()
             self.assertEqual(dialog.phase, "interval")
+
+    def test_breathing_guidance_follows_rest_timer_and_can_be_toggled(self):
+        dialog = self.dialog
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic") as clock,
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+            patch.object(dialog, "bell"),
+        ):
+            dialog.breathing_button.invoke()
+            self.assertIn("press Start", dialog.breathing_text.get())
+            clock.return_value = 0
+            dialog.start()
+            self.assertEqual(dialog.breathing_title.get(), "Settle into position")
+            for seconds, title, count in (
+                (59, "Settle into position", ""),
+                (60, "Find your natural rhythm", ""),
+                (119, "Find your natural rhythm", ""),
+                (120, "Slow, comfortable breathing", "Breathe in gently: 1"),
+                (124, "Slow, comfortable breathing", "Breathe in gently: 5"),
+                (125, "Slow, comfortable breathing", "Breathe out gently: 1"),
+                (129, "Slow, comfortable breathing", "Breathe out gently: 5"),
+                (130, "Slow, comfortable breathing", "Breathe in gently: 1"),
+                (239, "Slow, comfortable breathing", "Breathe out gently: 5"),
+                (240, "Return to normal breathing", ""),
+                (299, "Return to normal breathing", ""),
+            ):
+                with self.subTest(seconds=seconds):
+                    clock.return_value = seconds
+                    dialog.tick()
+                    self.assertEqual(dialog.breathing_title.get(), title)
+                    self.assertEqual(dialog.breathing_count.get(), count)
+            dialog.breathing_button.invoke()
+            self.assertFalse(dialog.breathing_card.winfo_manager())
+            self.assertEqual(dialog.phase, "rest")
+            clock.return_value = 300
+            dialog.tick()
+            self.assertEqual(dialog.prompt_text.get(), "Take first blood pressure reading")
+            self.assertFalse(dialog.breathing_card.winfo_manager())
+
+    def test_enabling_guidance_mid_rest_and_reset(self):
+        dialog = self.dialog
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic") as clock,
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+        ):
+            clock.return_value = 0
+            dialog.start()
+            self.assertFalse(dialog.breathing_card.winfo_manager())
+            clock.return_value = 126
+            dialog.breathing_button.invoke()
+            self.assertEqual(dialog.breathing_count.get(), "Breathe out gently: 2")
+            dialog.reset()
+            self.assertIn("press Start", dialog.breathing_text.get())
+            self.assertEqual(dialog.breathing_count.get(), "")
+            self.assertEqual(dialog.phase, "ready")
+
+    def test_spoken_guidance_is_independent_of_pink_noise_and_stops(self):
+        dialog = self.dialog
+        first = Mock()
+        second = Mock()
+        first.poll.return_value = None
+        second.poll.return_value = None
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic") as clock,
+            patch("bp_app.monitoring_protocol_view.subprocess.Popen", side_effect=[first, second]) as launch,
+            patch("bp_app.monitoring_protocol_view.winsound.PlaySound") as play,
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+        ):
+            dialog.breathing_button.invoke()
+            dialog.speech_button.invoke()
+            dialog.noise_button.invoke()
+            clock.return_value = 0
+            dialog.start()
+            self.assertEqual(launch.call_count, 1)
+            self.assertTrue(dialog.noise_playing)
+            clock.return_value = 60
+            dialog.tick()
+            first.terminate.assert_called_once()
+            first.wait.assert_called_once()
+            self.assertEqual(launch.call_count, 2)
+            dialog.speech_button.invoke()
+            second.terminate.assert_called_once()
+            self.assertTrue(dialog.noise_playing)
+            self.assertTrue(dialog.breathing_enabled.get())
+            dialog.reset()
+            self.assertEqual(play.call_args_list[-1], call(None, 0))
+
+    def test_spoken_guidance_failure_is_visible_without_stopping_timer(self):
+        dialog = self.dialog
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic", return_value=0),
+            patch("bp_app.monitoring_protocol_view.subprocess.Popen", side_effect=OSError("unavailable")),
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+        ):
+            dialog.breathing_button.invoke()
+            dialog.speech_button.invoke()
+            dialog.start()
+            self.assertFalse(dialog.speech_enabled.get())
+            self.assertIn("unavailable", dialog.speech_status.get())
+            self.assertIn("Visual guidance continues", dialog.speech_status.get())
+            self.assertEqual(dialog.phase, "rest")
+            self.assertEqual(dialog.breathing_title.get(), "Settle into position")
+
+    def test_spoken_guidance_process_failure_and_close_retry(self):
+        dialog = self.dialog
+        process = Mock()
+        process.poll.side_effect = [None, 9]
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic", return_value=0),
+            patch("bp_app.monitoring_protocol_view.subprocess.Popen", return_value=process),
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+        ):
+            dialog.breathing_button.invoke()
+            dialog.speech_button.invoke()
+            dialog.start()
+            dialog.tick()
+            dialog.tick()
+            self.assertFalse(dialog.speech_enabled.get())
+            self.assertIn("error 9", dialog.speech_status.get())
+            self.assertEqual(dialog.phase, "rest")
+
+            process.poll.side_effect = None
+            process.poll.return_value = None
+            process.wait.side_effect = OSError("stop failed")
+            dialog.speech_button.invoke()
+            self.assertFalse(dialog.close())
+            self.assertTrue(dialog.winfo_exists())
+            self.assertIn("stop failed", dialog.speech_status.get())
+            process.wait.side_effect = None
+            self.assertTrue(dialog.close())
+
+    def test_voice_selection_is_passed_to_windows_speech(self):
+        dialog = self.dialog
+        dialog.voice_results.put(([
+            {"name": "Ava's Voice", "gender": "Female"},
+            {"name": "Test Voice", "gender": "Male"},
+        ], None))
+        dialog.speech_enabled.set(True)
+        dialog.receive_voices()
+        self.assertIn("Test Voice (Male)", dialog.voice_picker.cget("values"))
+        dialog.voice_choice.set("Ava's Voice (Female)")
+        process = Mock()
+        process.poll.return_value = None
+        with patch("bp_app.monitoring_protocol_view.subprocess.Popen", return_value=process) as launch:
+            self.assertTrue(dialog.speak("Stay still."))
+        command = launch.call_args.args[0]
+        script = base64.b64decode(command[-1]).decode("utf-16le")
+        self.assertIn("$voice.SelectVoice('Ava''s Voice')", script)
+        self.assertIn("$voice.Speak('Stay still.')", script)
+        dialog.stop_speech()
+
+    def test_voice_selector_reports_when_no_male_voice_is_available(self):
+        dialog = self.dialog
+        dialog.speech_enabled.set(True)
+        dialog.voice_results.put(([{"name": "Example", "gender": "Female"}], None))
+        dialog.receive_voices()
+        self.assertIn("No Windows voice labelled male", dialog.voice_status.get())
+        self.assertEqual(str(dialog.voice_picker.cget("state")), "readonly")
+
+    def test_installed_voices_are_discovered_without_requiring_a_gender(self):
+        voices = [{"name": "Test Voice", "gender": "Male"}, {"name": "Other", "gender": "NotSet"}]
+        result = Mock(returncode=0, stdout=json.dumps(voices))
+        with patch("bp_app.monitoring_protocol_view.subprocess.run", return_value=result):
+            self.assertEqual(installed_voices(), voices)
+        result.returncode = 1
+        result.stderr = "No speech service"
+        with patch("bp_app.monitoring_protocol_view.subprocess.run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "No speech service"):
+                installed_voices()
+
+    def test_reading_prompts_use_voice_without_chime_at_both_readings(self):
+        dialog = self.dialog
+        processes = [Mock(), Mock(), Mock()]
+        for process in processes:
+            process.poll.return_value = None
+        with (
+            patch("bp_app.monitoring_protocol_view.time.monotonic") as clock,
+            patch("bp_app.monitoring_protocol_view.subprocess.Popen", side_effect=processes),
+            patch.object(dialog, "play_chime") as chime,
+            patch.object(dialog, "after", return_value="scheduled"),
+            patch.object(dialog, "after_cancel"),
+        ):
+            dialog.breathing_button.invoke()
+            dialog.speech_button.invoke()
+            clock.return_value = 0
+            dialog.start()
+            clock.return_value = 300
+            dialog.tick()
+            self.assertEqual(dialog.prompt_text.get(), "Take first blood pressure reading")
+            clock.return_value = 360
+            dialog.tick()
+            clock.return_value = 540
+            dialog.tick()
+            self.assertEqual(dialog.clock_text.get(), "09:00")
+            self.assertEqual(dialog.prompt_text.get(), "Take second blood pressure reading")
+            self.assertTrue(dialog.speech_is_reading)
+            chime.assert_not_called()
+            dialog.reset()
+
+    def test_failed_reading_speech_uses_chime(self):
+        dialog = self.dialog
+        dialog.phase = "pause"
+        dialog.speech_enabled.set(True)
+        dialog.speech_is_reading = True
+        dialog.speech_process = Mock()
+        dialog.speech_process.poll.return_value = 1
+        with patch.object(dialog, "play_chime") as chime:
+            dialog.check_speech()
+        self.assertFalse(dialog.speech_enabled.get())
+        self.assertIn("error 1", dialog.speech_status.get())
+        chime.assert_called_once()
+
+    def test_reading_speech_start_failure_uses_chime(self):
+        dialog = self.dialog
+        dialog.breathing_enabled.set(True)
+        dialog.speech_enabled.set(True)
+        with (
+            patch("bp_app.monitoring_protocol_view.subprocess.Popen", side_effect=OSError("unavailable")),
+            patch.object(dialog, "play_chime") as chime,
+        ):
+            dialog.prompt_reading("Take the reading.")
+        self.assertFalse(dialog.speech_enabled.get())
+        self.assertIn("unavailable", dialog.speech_status.get())
+        chime.assert_called_once()
+
+    def test_chime_asset_is_a_short_audible_wav(self):
+        with wave.open(str(self.dialog.chime_file), "rb") as sound:
+            duration = sound.getnframes() / sound.getframerate()
+            self.assertGreater(duration, 0.5)
+            self.assertLess(duration, 3)
+            self.assertTrue(any(sound.readframes(sound.getnframes())))
+
+    def test_reading_chime_failure_reports_and_uses_system_alert(self):
+        dialog = self.dialog
+        dialog.chime_file = Path(tempfile.gettempdir()) / "missing-mea-tabula-chime.wav"
+        with patch.object(dialog, "bell") as bell:
+            dialog.play_chime()
+        self.assertIn("chime is missing", dialog.speech_status.get())
+        bell.assert_called_once()
 
     def test_real_scheduled_callback_and_close(self):
         dialog = self.dialog
@@ -127,10 +382,12 @@ class MonitoringProtocolTests(unittest.TestCase):
             play.assert_called_once_with(str(dialog.noise_file), flags)
             clock.return_value = 300
             dialog.tick()
-            self.assertEqual(play.call_args_list[-1], call(None, 0))
+            self.assertEqual(play.call_args_list[-2], call(None, 0))
+            self.assertEqual(play.call_args_list[-1], call(
+                str(dialog.chime_file), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT))
             clock.return_value = 359
             dialog.tick()
-            self.assertEqual(play.call_count, 2)
+            self.assertEqual(play.call_count, 3)
             clock.return_value = 360
             dialog.tick()
             self.assertEqual(play.call_args_list[-1], call(str(dialog.noise_file), flags))
@@ -140,9 +397,11 @@ class MonitoringProtocolTests(unittest.TestCase):
             self.assertEqual(play.call_args_list[-1], call(str(dialog.noise_file), flags))
             clock.return_value = 540
             dialog.tick()
-            self.assertEqual(play.call_args_list[-1], call(None, 0))
+            self.assertEqual(play.call_args_list[-2], call(None, 0))
+            self.assertEqual(play.call_args_list[-1], call(
+                str(dialog.chime_file), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT))
             self.assertFalse(dialog.noise_playing)
-            self.assertEqual(play.call_count, 6)
+            self.assertEqual(play.call_count, 8)
 
     def test_default_recording_is_available_without_file_picker(self):
         dialog = self.dialog

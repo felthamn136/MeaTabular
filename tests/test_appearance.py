@@ -505,7 +505,8 @@ class AppearanceTests(unittest.TestCase):
             "No nearby devices found. Check Bluetooth and transfer mode, then search again or enter an address."
         )
         controls = (app.model_dropdown, app.scan_button, app.nearby_dropdown, app.address_entry,
-                    app.forget_device_button, app.folder_entry, app.browse_button, app.download_button)
+                    app.forget_device_button, app.folder_entry, app.browse_button, app.pair_button,
+                    app.download_button)
         for dark in (False, True):
             if app.settings.dark_mode.get() != dark:
                 app.settings.dark_mode_button.invoke()

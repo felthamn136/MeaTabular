@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bp_app.notes import load_note, save_note
+from bp_app.omblepy_adapter import pair_device
 from bp_app.service import transfer_readings
 from bp_app.sessions import assign_readings, create_session, unassign_reading
 from bp_app.targets import Targets, load_targets, save_targets
@@ -299,6 +300,50 @@ class ReadingTests(unittest.TestCase):
             self.assertNotIn("-p", command)
             self.assertNotIn("-n", command)
             self.assertNotIn("-t", command)
+
+    def test_pairing_runs_worker_with_pair_flag_without_reading_csv(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            (source / "omblepy.py").write_text(
+                "import sys\n"
+                "assert sys.argv[1:] == ['-d', 'HEM-7600T', '-m', '11:22:33:44:55:66', '-p']\n",
+                encoding="utf-8",
+            )
+            pair_device(source, "11:22:33:44:55:66")
+
+    def test_pairing_failure_reports_error_without_exposing_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            (source / "omblepy.py").touch()
+            failed = subprocess.CompletedProcess(
+                [], 1, "", "Paired device successfully with new key SECRET\nlater operation failed"
+            )
+            with patch("bp_app.omblepy_adapter.subprocess.run", return_value=failed) as run:
+                with self.assertRaises(RuntimeError) as raised:
+                    pair_device(source, "11:22:33:44:55:66", "HEM-7155T")
+            self.assertIn("later operation failed", str(raised.exception))
+            self.assertNotIn("SECRET", str(raised.exception))
+            self.assertEqual(run.call_args.args[0][-5:], ["-d", "HEM-7155T", "-m", "11:22:33:44:55:66", "-p"])
+            self.assertNotIn("-n", run.call_args.args[0])
+            self.assertNotIn("-t", run.call_args.args[0])
+
+    def test_frozen_pairing_uses_bundled_worker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            source = directory / "source"
+            source.mkdir()
+            (source / "omblepy.py").touch()
+            worker_name = "OmblepyWorker.exe" if sys.platform == "win32" else "OmblepyWorker"
+            worker = directory / worker_name
+            worker.touch()
+            with (
+                patch("bp_app.omblepy_adapter.sys.frozen", True, create=True),
+                patch("bp_app.omblepy_adapter.sys.executable", str(directory / "app")),
+                patch("bp_app.omblepy_adapter.subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as run,
+            ):
+                pair_device(source, "11:22:33:44:55:66")
+            self.assertEqual(run.call_args.args[0][:2], [str(worker), str(source / "omblepy.py")])
+            self.assertEqual(run.call_args.args[0][-1], "-p")
 
     def test_download_passes_selected_model_and_rejects_unsupported_models(self):
         with tempfile.TemporaryDirectory() as folder:

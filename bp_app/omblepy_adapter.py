@@ -2,8 +2,10 @@
 
 import csv
 import os
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .device_connection import DEFAULT_MODEL, DEVICE_MODELS
@@ -28,7 +30,7 @@ def load_readings(path):
     return rows
 
 
-def download_readings(folder, data_folder, address, model=DEFAULT_MODEL):
+def _run_omblepy(folder, data_folder, address, model, *, pair=False):
     if model not in DEVICE_MODELS:
         raise ValueError("Select an Omblepy-supported monitor model.")
     script = folder / "omblepy.py"
@@ -51,6 +53,8 @@ def download_readings(folder, data_folder, address, model=DEFAULT_MODEL):
         command = [sys.executable, "-u", str(script)]
         creationflags = 0
     command.extend(["-d", model, "-m", address])
+    if pair:
+        command.append("-p")
     result = subprocess.run(
         command,
         cwd=data_folder,
@@ -65,5 +69,20 @@ def download_readings(folder, data_folder, address, model=DEFAULT_MODEL):
     )
     if result.returncode:
         details = (result.stderr or result.stdout).strip()
+        if pair:
+            details = re.sub(
+                r"Paired device successfully with new key[^\r\n]*",
+                "Paired device successfully; key omitted.",
+                details,
+            )
         raise RuntimeError(f"Omblepy failed (exit {result.returncode}):\n{details}")
+
+
+def pair_device(folder, address, model=DEFAULT_MODEL):
+    with tempfile.TemporaryDirectory() as directory:
+        _run_omblepy(folder, Path(directory), address, model, pair=True)
+
+
+def download_readings(folder, data_folder, address, model=DEFAULT_MODEL):
+    _run_omblepy(folder, data_folder, address, model)
     return load_readings(data_folder / "user1.csv")

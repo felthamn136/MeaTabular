@@ -36,7 +36,7 @@ Select the question-mark Help button to open this guide.
 
 2. Save the personal blood pressure ranges agreed with your clinician; there are no default ranges. These and valid personal details are required for a GP report.
 
-3. If using a monitor, pair it using your computer's Bluetooth settings, then configure it in Device Setup as described in Section 7.
+3. If using a monitor, configure and, if needed, pair it in Device Setup as described in Section 7.
 
 4. Choose Dark mode in Settings if preferred. You can change chart accessibility separately on the Dashboard.
 
@@ -94,33 +94,43 @@ Settings offers light and dark application appearance; chart accessibility colou
 
 Help pages fit the window and resize with it. Select Larger page to zoom in, then use the mouse wheel to move vertically and Shift+mouse wheel to move horizontally. Focus the page to use the arrow keys or Page Up and Page Down.
 
+To print, select the printer icon in Help. Print preview opens on the current page. Use the arrows to review pages and choose a page range, Current page or All pages. Select Print to open the Windows print dialog, then choose a printer or Microsoft Print to PDF and confirm. Printer margins and scaling may vary. Cancel closes without printing. Help reports when pages are sent to the printer, not when printing finishes.
+
 # Page 14
 
 ## Section 7: Synchronising and Adding Blood Pressure Measurements
 
 ### 7.1 Before connecting a monitor
 
-The model list contains monitors supported for basic reading by Omblepy. Only the Evolv has been tested with this application; other models require application-level hardware testing. Omron Complete ECG is not downloaded, and the HEM-7381T listing is for user 1 only.
+Turn on Windows Bluetooth and keep your monitor nearby. Only the Evolv has been tested with this application; other listed models need application-level hardware testing. The app imports monitor user 1; Omron Complete ECG is not downloaded.
 
-Pair the monitor with the computer outside Mea Tabula, following the monitor and Windows instructions. Enable Bluetooth and put the monitor into its transfer mode. Mea Tabula does not pair devices or alter monitor settings; imports use monitor user 1.
+Pairing changes the monitor's pairing configuration and may affect other connections. Use Pair monitor for a new or reset monitor, or when the app reports a pairing-key mismatch. A working monitor does not need pairing on every transfer.
 
-### 7.2 Configure Device Setup
+### 7.2 Pair and connect
 
-1. Open Device Setup and choose the correct Monitor model.
+1. Open Device Setup and choose your exact Monitor model. For Evolv, select HEM-7600T.
 
-2. Select Find nearby devices. Choose your monitor from the discovered names and addresses, or enter its Bluetooth address manually.
+2. Put the monitor in pairing mode. On Evolv, hold its Bluetooth button until -P- blinks. Select Find nearby devices, then choose your monitor, or enter its Bluetooth address manually. Confirm the model and address: nearby names do not prove a device's identity.
 
-3. Check the model and address against your own device. Nearby results can include unrelated Bluetooth devices; an advertised name does not prove a model.
+3. Select Pair monitor. Read the warning, check the selected device and confirm. Keep the monitor nearby and in pairing mode while the app works.
 
-4. Select Connect and save device and follow the transfer prompts. Wait for the result and review the imported readings in Measurement History.
+4. Windows may ask permission to connect or pair. If the prompt is for your monitor, choose Yes, Allow or Pair, as shown. Wording varies; check the taskbar if it is hidden. Do not approve an unfamiliar device. Wait for the app's pairing result.
 
-After a successful transfer the chosen model, address and advertised device name are saved locally in device.json beside the database. Forget saved device removes those saved details, not the measurements. Device Setup also provides the Omblepy folder control; change it only if required for your installation.
+5. After pairing succeeds, put the monitor in normal transfer mode and select Connect and save device. Wait for the result, then review the readings in Measurement History.
 
-### 7.3 Later transfers and conflicts
+After a successful transfer the app saves the model, address and advertised name. Forget saved device removes only that selection, not measurements, the Windows Bluetooth bond or the monitor's key.
 
-Put the paired monitor into transfer mode and choose Synchronise on the Dashboard. Follow the prompts and wait for completion. Progress indicates transfer stages, not necessarily a percentage of readings received.
+### 7.3 Later transfers and troubleshooting
 
-Existing readings are not overwritten. A matching timestamp can be reported as a duplicate or conflict; review the outcome. A transfer with no new readings is not necessarily a fault. Each transfer keeps its own CSV folder under the local application data location described in Section 13.
+For later transfers, put the monitor in transfer mode and select Dashboard > Synchronise > Start synchronisation. Wait for completion. Progress shows stages, not the percentage of readings received. Existing readings are not overwritten; review duplicate or conflict messages.
+
+If the monitor is not found, check Windows Bluetooth, its mode and address, then search again. If a pairing-key mismatch is reported, follow 7.2. If pairing fails, the monitor's configuration may have changed; check the error before retrying. Do not reset the monitor as a routine troubleshooting step.
+
+For a synchronisation failure, choose Show technical details on the error window. The separate error log contains a summary, not the full worker error. Remove Bluetooth addresses and personal information before sharing details. For backups and transfer-file locations, see Section 13.
+
+# Page 15
+
+## Section 7: Adding Measurements (continued)
 
 ### 7.4 Manual Entry
 
@@ -133,6 +143,20 @@ Existing readings are not overwritten. A matching timestamp can be reported as a
 4. Review the values and save the batch; then check Measurement History.
 
 Every row must have a unique date and time. An invalid or conflicting row prevents the entire batch from being saved. Manual readings do not have device-recorded movement or heartbeat indicators; these are marked as not recorded.
+
+### 7.5 Import CSV
+
+1. Choose Import CSV, then Choose CSV. Select a comma-separated UTF-8 file with a header row.
+
+2. Check the proposed column mapping. Map date or date/time, systolic, diastolic and pulse; map time separately if needed. Select the correct date format explicitly.
+
+3. Optionally map movement flag, heartbeat flag and measurement note. Flags are 0, 1 or blank for not recorded. Only mapped columns are imported.
+
+4. Choose Preview and review every row and status. Correct invalid data in the source file and preview again; invalid rows prevent import.
+
+5. Choose Import measurements once the preview is satisfactory, then review the outcome and History.
+
+Matching timestamps are skipped as duplicates or conflicts; existing readings and notes are never overwritten. Times can be HH:MM or HH:MM:SS in 24-hour format, or AM/PM.
 
 # Page 17
 
@@ -158,9 +182,11 @@ To change assignments in a completed session, first choose Resume Selected. Use 
 
 ### 9.4 Prompted BP Protocol
 
-The optional Dashboard timer prompts for a first reading after five minutes, pauses one minute and runs another three minutes before prompting for the second. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement.
+The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues throughout and normally ends at 09:00. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement.
 
-Pink noise optionally plays during running phases, not during the pause or after completion. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
+Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after completion. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
+
+Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed Windows voice; voices vary by computer. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
 
 # Page 18
 
@@ -224,6 +250,8 @@ Saved PDFs are snapshots and are not encrypted by the app. Preview files contain
 
 The packaged beta stores its database at %USERPROFILE%\MeaTabula-Beta\SQLite_UserDate\readings.sqlite3 on Windows. Device and appearance settings and database backups are stored alongside it. Transfer CSV files are in %LOCALAPPDATA%\MeaTabularBP-Beta\readings\tests.
 
+When uninstalling, you can keep these files (the default) or confirm their permanent removal. Files exported elsewhere and Windows Bluetooth pairing are not removed. Silent uninstall keeps the data.
+
 The beta starts with an empty database, separate from earlier installations. Reinstalling or upgrading the beta preserves its own readings. Running from source uses %USERPROFILE%\SQLite_UserDate\readings.sqlite3 and %LOCALAPPDATA%\MeaTabularBP\readings\tests instead.
 
 These files, reports and temporary previews may contain health or identifying information and are not protected by application-level encryption. Restrict computer access, protect backups and use encryption and secure sharing appropriate to your circumstances.
@@ -266,7 +294,7 @@ Check saved required personal details and ranges, the selected report period and
 
 ### 14.6 No pink noise is heard
 
-Tick Pink noise and check the stopwatch is running. Playback is silent during the one-minute pause and after completion. Check computer volume and audio output; if prompted, select an available local WAV file.
+Tick Pink noise and check the protocol is in the initial rest or final three-minute interval. Playback is silent during the one-minute reading period and after completion. Check computer volume and audio output; if prompted, select an available local WAV file.
 
 # Page 23
 

@@ -35,7 +35,7 @@ omblepy_data.extend(
 app_assets = [
     (str(root / "bp_app" / "assets" / name), str(Path("bp_app") / "assets"))
     for name in (
-        "report_logo.png", "arm.png", "heart.png", "audiocheck.net_pinknoise.wav",
+        "report_logo.png", "arm.png", "heart.png", "audiocheck.net_pinknoise.wav", "reading_chime.wav",
         "mea_tabula_dashboard.png", "mea_tabula_application_icon.png", "app_version.txt",
     )
 ]
