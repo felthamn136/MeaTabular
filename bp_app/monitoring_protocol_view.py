@@ -127,7 +127,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
         super().__init__(parent)
         self.withdraw()
         self.transient(parent)
-        self.title("Prompted PB Assistant")
+        self.title("Prompted BP Assistant")
         self._prompted_bp_assistant = True
         self.center_window = center_window
         self.guidance_window = None
@@ -160,7 +160,7 @@ class MonitoringProtocolDialog(tk.Toplevel):
 
         content = ttk.Frame(self, padding=12)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="Prompted PB Assistant", style="ProtocolHeading.TLabel").pack(anchor="w")
+        ttk.Label(content, text="Prompted BP Assistant", style="ProtocolHeading.TLabel").pack(anchor="w")
         ttk.Label(content, text="A timer to support your home blood pressure routine.",
                   style="ProtocolMuted.TLabel").pack(anchor="w", pady=(2, 8))
         buttons = ttk.Frame(content)

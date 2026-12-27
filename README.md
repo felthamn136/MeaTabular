@@ -58,7 +58,7 @@ for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
 `0.2.0-beta.5`, not a released version. This beta adds daily and AM/PM
 average charts to the Home Monitoring Assessment report. It also includes
-earlier updates to the Prompted PB Assistant, charts, report options,
+earlier updates to the Prompted BP Assistant, charts, report options,
 accessibility and offline guide. The minimum main-window client size is
 1024 by 680 pixels. Existing beta data remains compatible and is preserved
 during upgrades.

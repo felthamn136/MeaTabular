@@ -88,7 +88,7 @@ Charts and statistics are descriptive. The reference lines are not a diagnosis o
 
 ### 6.6 Dashboard shortcuts
 
-Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted PB Assistant opens the optional timer. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
+Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Assistant opens the optional timer. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
 
 ### 6.7 Appearance and calendars
 
@@ -184,7 +184,7 @@ Open Measurement Sessions, choose a date and Morning or Evening, and select Star
 
 To change assignments in a completed session, first choose Resume Selected. Use Unassign Selected to remove eligible assignments. Delete Selected removes the session after confirmation, but not its readings. Refresh the lists after concurrent changes.
 
-### 9.4 Prompted PB Assistant
+### 9.4 Prompted BP Assistant
 
 The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues while you take the second reading; select Finish session afterwards to stop it and confirm the session has ended. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement. Select Show NICE home monitoring guidance (NG136) to read the full guidance in a separate window.
 

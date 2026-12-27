@@ -716,7 +716,7 @@ class Dashboard(ttk.Frame):
         self.assessment_button = ttk.Button(actions, text="Home Monitoring Assessment", command=open_assessment,
                                             style="Dashboard.TButton")
         self.monitoring_protocol_button = ttk.Button(
-            actions, text="Prompted PB Assistant", command=open_monitoring_protocol, style="Dashboard.TButton",
+            actions, text="Prompted BP Assistant", command=open_monitoring_protocol, style="Dashboard.TButton",
         )
         for button in (self.sync_button, self.manual_entry_button, self.statistics_button, self.import_csv_button,
                        self.refresh_button, self.report_button, self.assessment_button, self.monitoring_protocol_button):

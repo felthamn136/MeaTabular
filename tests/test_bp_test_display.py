@@ -727,7 +727,7 @@ class ReadingTests(unittest.TestCase):
             self.assertTrue(app.dashboard.assessment_button.instate(["!disabled"]))
             self.assertTrue(app.dashboard.monitoring_protocol_button.instate(["!disabled"]))
             self.assertEqual(app.dashboard.report_button.cget("text"), "Generate Full GP Report")
-            self.assertEqual(app.dashboard.monitoring_protocol_button.cget("text"), "Prompted PB Assistant")
+            self.assertEqual(app.dashboard.monitoring_protocol_button.cget("text"), "Prompted BP Assistant")
             app.dashboard.report_button.invoke()
             self.assertEqual(app.report_dialog.title(), "Generate GP Report")
             self.assertEqual(app.report_dialog.line_style, "Straight Lines (Raw)")
@@ -736,7 +736,7 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(app.assessment_dialog.title(), "Home Monitoring Assessment")
             app.assessment_dialog.close()
             app.dashboard.monitoring_protocol_button.invoke()
-            self.assertEqual(app.monitoring_protocol_dialog.title(), "Prompted PB Assistant")
+            self.assertEqual(app.monitoring_protocol_dialog.title(), "Prompted BP Assistant")
             protocol_dialog = app.monitoring_protocol_dialog
             app.dashboard.monitoring_protocol_button.invoke()
             self.assertIs(app.monitoring_protocol_dialog, protocol_dialog)

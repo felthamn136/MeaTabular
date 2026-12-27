@@ -246,7 +246,7 @@ entire preview before saving. Changing report options invalidates the preview;
 later database changes do not change it. The PDF is descriptive and is not a
 clinical assessment. Missing events do not imply non-compliance.
 
-For guided timing, select **Prompted PB Assistant** on
+For guided timing, select **Prompted BP Assistant** on
 Dashboard and press Start. The stopwatch prompts for the first reading at five
 minutes, continues through the one-minute reading period and three more minutes,
 then prompts for the second reading, normally at 09:00. After taking the second
