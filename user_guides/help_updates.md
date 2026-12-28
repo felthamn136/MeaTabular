@@ -190,7 +190,7 @@ The optional Dashboard timer prompts for a first reading after five minutes, wai
 
 Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after the second-reading prompt. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
 
-Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If the optional offline Piper engine has been added, its voices are listed with the suffix "Piper"; Piper and its voices are credited on the About tab. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
+Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If the optional offline Piper engine has been added, its voices are listed with the suffix "Piper"; see the FAQ and About tab for acknowledgements. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
 
 # Page 18
 
@@ -341,6 +341,10 @@ No. Review and save the PDF yourself, protect it, and use a secure channel accep
 ### What does the application version mean?
 
 The About tab shows the installed version. Versions use MAJOR.MINOR.PATCH: major changes may be incompatible, minor changes add features, and patches fix issues. Before version 1.0, minor updates can also include incompatible changes. A beta suffix identifies a pre-release; the number after it distinguishes successive betas. The installer uses the same version as its application build. Database schema versions are separate.
+
+### Which open-source components are used?
+
+Omblepy (userx14 and contributors) for monitor transfer; Piper text-to-speech (MIT) by Michael Hansen and the Rhasspy project, with eSpeak NG (GPL-3.0) and ONNX Runtime (MIT), for optional offline voices; the Cori voice, where supplied, by Bryce Beattie from public-domain LibriVox recordings; and AudioCheck.net pink noise, for personal and educational use. The About tab repeats these credits.
 
 ### A final reminder
 
