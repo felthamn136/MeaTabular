@@ -40,6 +40,13 @@ app_assets = [
     )
 ]
 app_assets.append((str(guide_zip), str(Path("bp_app") / "assets")))
+# Optional offline Piper text-to-speech: piper.exe, espeak-ng-data and *.onnx voices placed in bp_app/piper.
+piper_root = root / "bp_app" / "piper"
+piper_files = [path for path in sorted(piper_root.rglob("*")) if path.is_file() and path.name != "README.md"]
+app_assets.extend(
+    (str(path), str(Path("bp_app") / "piper" / path.relative_to(piper_root).parent))
+    for path in piper_files
+)
 
 app = Analysis(
     [str(root / "bp_test_display.py")],

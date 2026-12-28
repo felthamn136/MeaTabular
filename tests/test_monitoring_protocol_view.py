@@ -13,10 +13,12 @@ from bp_app.appearance import center_window
 from bp_app.display import ReadingDisplay
 from bp_app.monitoring_protocol_view import (
     MonitoringProtocolDialog,
+    discover_voices,
     discover_windows_voices,
     installed_modern_voices,
     installed_voices,
 )
+from bp_app.piper_tts import discover_piper_voices
 
 
 class MonitoringProtocolTests(unittest.TestCase):
@@ -379,6 +381,113 @@ class MonitoringProtocolTests(unittest.TestCase):
         with patch("bp_app.monitoring_protocol_view.subprocess.run", return_value=result):
             with self.assertRaisesRegex(ValueError, "invalid voice list"):
                 installed_modern_voices()
+
+    def test_piper_voices_are_discovered_from_models_with_configurations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "piper.exe").write_bytes(b"")
+            voices = root / "voices"
+            voices.mkdir()
+            (voices / "en_GB-alan-medium.onnx").write_bytes(b"")
+            (voices / "en_GB-alan-medium.onnx.json").write_text(json.dumps({
+                "audio": {"quality": "medium"}, "language": {"code": "en_GB"}, "dataset": "alan",
+                "num_speakers": 1, "speaker_id_map": {},
+            }), encoding="utf-8")
+            (voices / "en_US-libritts-high.onnx").write_bytes(b"")
+            (voices / "en_US-libritts-high.onnx.json").write_text(json.dumps({
+                "audio": {"quality": "high"}, "language": {"code": "en_US"}, "dataset": "libritts",
+                "speaker_id_map": {"p200": 1, "p100": 0},
+            }), encoding="utf-8")
+            (voices / "orphan.onnx").write_bytes(b"")
+            found, error = discover_piper_voices([root, root / "missing"])
+        self.assertEqual([(voice["name"], voice.get("speaker")) for voice in found], [
+            ("Alan", None), ("Libritts - p100", 0), ("Libritts - p200", 1),
+        ])
+        self.assertEqual(found[0]["engine"], "piper")
+        self.assertEqual(found[0]["quality"], "medium")
+        self.assertEqual(found[0]["language"], "en_GB")
+        self.assertEqual(Path(found[0]["executable"]).name, "piper.exe")
+        self.assertTrue(found[0]["model"].endswith("en_GB-alan-medium.onnx"))
+        self.assertIn("orphan.onnx has no matching orphan.onnx.json", error)
+
+    def test_piper_discovery_reports_missing_runtime_or_models(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(discover_piper_voices([root]), ([], None))
+            (root / "en_GB-alan-medium.onnx").write_bytes(b"")
+            voices, error = discover_piper_voices([root])
+            self.assertEqual(voices, [])
+            self.assertIn("piper.exe was not found", error)
+            (root / "en_GB-alan-medium.onnx").unlink()
+            (root / "piper.exe").write_bytes(b"")
+            voices, error = discover_piper_voices([root])
+            self.assertEqual(voices, [])
+            self.assertIn("no .onnx voice models were found", error)
+
+    def test_combined_discovery_appends_piper_voices_and_errors(self):
+        windows = [{"name": "Hazel", "gender": "Female", "engine": "desktop"}]
+        piper = [{"name": "Alan", "engine": "piper", "model": "m.onnx", "executable": "piper.exe",
+                  "quality": "medium", "language": "en_GB", "gender": "NotSet"}]
+        with (
+            patch("bp_app.monitoring_protocol_view.discover_windows_voices", return_value=(list(windows), None)),
+            patch("bp_app.monitoring_protocol_view.discover_piper_voices", return_value=(piper, None)),
+        ):
+            self.assertEqual(discover_voices(), (windows + piper, None))
+        with (
+            patch("bp_app.monitoring_protocol_view.discover_windows_voices",
+                  return_value=(list(windows), "Modern voices: unavailable")),
+            patch("bp_app.monitoring_protocol_view.discover_piper_voices", return_value=([], "bad config")),
+        ):
+            voices, error = discover_voices()
+        self.assertEqual(voices, windows)
+        self.assertEqual(error, "Modern voices: unavailable; Piper voices: bad config")
+
+    def test_piper_voice_can_be_selected_and_spoken(self):
+        dialog = self.dialog
+        dialog.speech_enabled.set(True)
+        dialog.voice_results.put(([
+            {"name": "Alan", "quality": "medium", "language": "en_GB", "gender": "NotSet", "engine": "piper",
+             "model": r"C:\piper\voices\en_GB-alan-medium.onnx", "executable": r"C:\piper\piper.exe"},
+            {"name": "Libritts - p200", "quality": "high", "language": "en_US", "gender": "NotSet",
+             "engine": "piper", "speaker": 1, "model": r"C:\piper\lib.onnx", "executable": r"C:\piper\piper.exe"},
+        ], None))
+        dialog.receive_voices()
+        label = "Alan (medium, en_GB, Piper)"
+        self.assertIn(label, dialog.voice_picker.cget("values"))
+        self.assertIn("Libritts - p200 (high, en_US, Piper)", dialog.voice_picker.cget("values"))
+        self.assertEqual(dialog.voice_status.get(),
+                         "No compatible Windows voices were found. Piper voices are available.")
+        self.assertEqual(str(dialog.voice_picker.cget("state")), "readonly")
+        dialog.voice_choice.set(label)
+        process = Mock()
+        process.poll.return_value = None
+        with patch("bp_app.monitoring_protocol_view.subprocess.Popen", return_value=process) as launch:
+            self.assertTrue(dialog.speak("Don't move."))
+        script = base64.b64decode(launch.call_args.args[0][-1]).decode("utf-16le")
+        self.assertIn(r"'Don''t move.' | & 'C:\piper\piper.exe' --model 'C:\piper\voices\en_GB-alan-medium.onnx' "
+                      "--output_file $wav", script)
+        self.assertNotIn("--speaker", script)
+        self.assertIn("$player.PlaySync()", script)
+        self.assertIn("Remove-Item -LiteralPath $wav", script)
+        dialog.stop_speech()
+        dialog.voice_choice.set("Libritts - p200 (high, en_US, Piper)")
+        with patch("bp_app.monitoring_protocol_view.subprocess.Popen", return_value=process) as launch:
+            self.assertTrue(dialog.speak("Stay still."))
+        script = base64.b64decode(launch.call_args.args[0][-1]).decode("utf-16le")
+        self.assertIn("--model 'C:\\piper\\lib.onnx' --speaker 1 --output_file", script)
+        dialog.stop_speech()
+
+    def test_windows_gender_message_ignores_piper_voices(self):
+        dialog = self.dialog
+        dialog.speech_enabled.set(True)
+        dialog.voice_results.put(([
+            {"name": "Hazel", "gender": "Female", "engine": "desktop"},
+            {"name": "Alan", "quality": "medium", "language": "en_GB", "gender": "NotSet", "engine": "piper",
+             "model": "m.onnx", "executable": "piper.exe"},
+        ], None))
+        dialog.receive_voices()
+        self.assertIn("No Windows voice labelled male", dialog.voice_status.get())
+        self.assertIn("Alan (medium, en_GB, Piper)", dialog.voice_picker.cget("values"))
 
     def test_reading_prompts_use_voice_without_chime_at_both_readings(self):
         dialog = self.dialog

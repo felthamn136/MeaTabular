@@ -1,3 +1,6 @@
 __pycache__/
 build/
 dist/
+# Optional Piper text-to-speech runtime and voice models (not distributed in the repository)
+bp_app/piper/*
+!bp_app/piper/README.md

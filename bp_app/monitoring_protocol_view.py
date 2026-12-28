@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 from .appearance import apply_current_appearance
+from .piper_tts import discover_piper_voices, piper_speech_script
 BREATHING_STAGES = (
     ("Settle into position",
      "Sit back with your spine supported, feet flat and legs uncrossed. Rest your cuffed arm on the table "
@@ -89,6 +90,20 @@ def discover_windows_voices():
             voices.extend({**voice, "engine": engine} for voice in discover())
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
             errors.append(f"{engine.capitalize()} voices: {exc}")
+    return voices, "; ".join(errors) or None
+
+
+def discover_voices():
+    """Windows voices followed by any Piper voices, with a combined error message."""
+    voices, windows_error = discover_windows_voices()
+    errors = [windows_error] if windows_error else []
+    try:
+        piper_voices, piper_error = discover_piper_voices()
+    except OSError as exc:
+        piper_voices, piper_error = [], str(exc)
+    voices.extend(piper_voices)
+    if piper_error:
+        errors.append(f"Piper voices: {piper_error}")
     return voices, "; ".join(errors) or None
 
 
@@ -504,10 +519,10 @@ class MonitoringProtocolDialog(tk.Toplevel):
 
     def discover_voices(self):
         self.voices_started = True
-        self.voice_status.set("Finding installed Windows voices...")
+        self.voice_status.set("Finding installed voices...")
 
         def worker():
-            self.voice_results.put(discover_windows_voices())
+            self.voice_results.put(discover_voices())
 
         try:
             threading.Thread(target=worker, daemon=True).start()
@@ -526,7 +541,10 @@ class MonitoringProtocolDialog(tk.Toplevel):
             return
         self.voice_names = {}
         for voice in voices:
-            if voice.get("engine") == "modern":
+            if voice.get("engine") == "piper":
+                detail = ", ".join(part for part in (voice.get("quality"), voice.get("language")) if part)
+                label = f"{voice['name']} ({detail}, Piper)" if detail else f"{voice['name']} (Piper)"
+            elif voice.get("engine") == "modern":
                 label = f"{voice['name']} ({voice['gender']}, {voice['language']}, Windows modern)"
             else:
                 label = f"{voice['name']} ({voice['gender']})"
@@ -539,12 +557,15 @@ class MonitoringProtocolDialog(tk.Toplevel):
         self.voice_picker.configure(values=("Windows default", *self.voice_names))
         if self.voice_names and self.speech_enabled.get():
             self.voice_picker.configure(state="readonly")
+        windows_voices = [voice for voice in voices if voice.get("engine") != "piper"]
         if error:
-            self.voice_status.set(f"Some Windows voices could not be loaded: {error}.")
+            self.voice_status.set(f"Some voices could not be loaded: {error}.")
         elif not self.voice_names:
             self.voice_status.set("No compatible Windows voices were found.")
+        elif not windows_voices:
+            self.voice_status.set("No compatible Windows voices were found. Piper voices are available.")
         else:
-            genders = {voice["gender"].casefold() for voice in voices}
+            genders = {voice["gender"].casefold() for voice in windows_voices}
             missing = [gender for gender in ("male", "female") if gender not in genders]
             self.voice_status.set(
                 f"No Windows voice labelled {' or '.join(missing)} is available." if missing else ""
@@ -561,7 +582,9 @@ class MonitoringProtocolDialog(tk.Toplevel):
             self.voice_picker.configure(state="disabled")
             self.speech_status.set("The selected voice is unavailable. Visual guidance continues.")
             return False
-        if selected and selected.get("engine") == "modern":
+        if selected and selected.get("engine") == "piper":
+            script = piper_speech_script(selected["executable"], selected["model"], text, selected.get("speaker"))
+        elif selected and selected.get("engine") == "modern":
             script = modern_speech_script(selected["id"], text)
         else:
             name = selected["name"] if selected else None

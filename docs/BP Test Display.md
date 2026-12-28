@@ -265,6 +265,13 @@ local Windows voice; the count is visual. Select an installed compatible voice
 by name and reported gender. Both desktop and newer Windows voices are listed;
 availability varies and voices are not bundled. If one voice list cannot be
 loaded, the other remains available and an error is displayed.
+Voices from the optional offline [Piper](https://github.com/rhasspy/piper)
+engine are listed with the suffix "Piper" when a `piper` folder containing
+`piper.exe` and `*.onnx` voice models (each with its `.onnx.json` file) is
+found in the application's `bp_app\piper` folder, next to `MeaTabularBP.exe`,
+or in `%LOCALAPPDATA%\MeaTabularBP\piper` (`MeaTabularBP-Beta\piper` for the
+beta). Piper speech is synthesised to a temporary WAV file that is removed
+after playback; see [bp_app/piper/README.md](../bp_app/piper/README.md).
 Voice changes take effect at the next spoken prompt. Reading prompts use speech
 when enabled and otherwise a chime; if speech fails, the chime is used instead.
 An audio error is displayed without stopping the timer or visual guidance. The
@@ -463,6 +470,12 @@ python .\tools\build_help.py .\user_guides\Mea_Tabula_User_Guide_Current.pdf .\b
 
 Refresh these source copies after updating the version or guide content.
 The generation tools are not needed to run Help.
+
+To bundle the optional Piper text-to-speech engine, place the Piper Windows
+release and voice models in `bp_app\piper` before building, as described in
+[bp_app/piper/README.md](../bp_app/piper/README.md). The folder is ignored by
+git and copied into the build only when present; the application works
+without it.
 
 PyInstaller builds for the operating system on which it runs. A Linux build
 must be made and tested on Linux; Linux packaging and Bluetooth transfer have
