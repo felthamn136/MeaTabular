@@ -3,8 +3,7 @@
 MeaTabularBP is a work-in-progress personal blood pressure application. It
 imports readings from a paired Omron Evolv using
 [Omblepy](https://github.com/felthamn136/omblepy) and stores them locally in
-SQLite. Development and Bluetooth testing are on Windows; Linux support is
-planned but untested.
+SQLite. Development and Bluetooth testing are on Windows.
 
 ## Features
 
@@ -24,6 +23,33 @@ Device indicators and assessments are not diagnoses, and medication records
 are patient-reported. Check readings and reports and consult a clinician when
 needed. See the [detailed guide](<docs/BP Test Display.md>) for instructions,
 limitations and interpretation.
+
+## Start the app
+
+### Installed beta
+
+After running the Windows test installer, open **Mea Tabula Beta** from the
+Start menu, or use the desktop shortcut if you chose to create one. If shortcuts
+were not installed, run `MeaTabularBP.exe` from the installation folder.
+
+### From source
+
+Install Python with Tkinter. In PowerShell, open the repository folder and run
+these commands once to initialize the Omblepy submodule and install dependencies:
+
+```powershell
+git submodule update --init --recursive
+python -m pip install -r .\requirements.txt -r .\omblepy\requirements.txt
+```
+
+Then start the app from the repository folder:
+
+```powershell
+python .\bp_test_display.py
+```
+
+Alternatively, if you have already built the Windows application, run
+`dist\MeaTabularBP\MeaTabularBP.exe`.
 
 ## Windows test installer
 
@@ -78,16 +104,7 @@ the release commit with the same version prefixed by `v` (for example,
 after a release tag are not the tagged release, even if they share its version.
 Database schema versions are separate from application versions.
 
-## Run from source on Windows
-
-Install Python with Tkinter, then initialize the Omblepy submodule and install
-the dependencies:
-
-```powershell
-git submodule update --init --recursive
-python -m pip install -r .\requirements.txt -r .\omblepy\requirements.txt
-python .\bp_test_display.py
-```
+## Device setup
 
 In **Device Setup**, select the model and find or enter the monitor's address.
 Confirm the device yourself: Bluetooth names do not prove its model. For a new
@@ -102,8 +119,7 @@ not remove the Windows Bluetooth bond or change the monitor.
 ## Data, privacy and backups
 
 - Packaged beta database: `%USERPROFILE%\MeaTabula-Beta\SQLite_UserDate\readings.sqlite3`.
-  Running from source uses `%USERPROFILE%\SQLite_UserDate\readings.sqlite3`
-  on Windows (`~/SQLite_UserDate/readings.sqlite3` on Linux).
+  Running from source uses `%USERPROFILE%\SQLite_UserDate\readings.sqlite3`.
 - Packaged beta transfer files: `%LOCALAPPDATA%\MeaTabularBP-Beta\readings\tests`
   on Windows. Source runs use `%LOCALAPPDATA%\MeaTabularBP\readings\tests`.
 - The database, backups, transfer files and exported reports contain health
