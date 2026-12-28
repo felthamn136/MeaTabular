@@ -56,10 +56,12 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.6`, not a released version. This beta corrects the name of the
-Prompted BP Assistant throughout the application and guide. It also includes
-daily and AM/PM average charts in the Home Monitoring Assessment report and
-earlier updates to charts, report options, accessibility and the offline guide.
+`0.2.0-beta.7`, not a released version. This beta adds optional offline Piper
+voices to the Prompted BP Assistant, bundles the public-domain `en_GB-cori-high`
+voice in the installer, and credits third-party components on the About tab and
+in the guide. Earlier betas corrected the name of the Prompted BP Assistant,
+added daily and AM/PM average charts to the Home Monitoring Assessment report
+and updated charts, report options, accessibility and the offline guide.
 The minimum main-window client size is
 1024 by 680 pixels. Existing beta data remains compatible and is preserved
 during upgrades.
