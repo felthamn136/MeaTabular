@@ -43,7 +43,8 @@ window is resized and shows the number of saved readings and other updates.
 The main window has a minimum client size of 1024 by 680 pixels. Allow
 additional screen space for window borders, the taskbar and display scaling.
 
-**About** displays the application version, purpose and development credit.
+**About** displays the application version, purpose, development credit and
+acknowledgements of third-party components (see [Acknowledgements](#acknowledgements)).
 Application versions use `MAJOR.MINOR.PATCH`, with a `beta` suffix for
 pre-releases; see the [versioning convention](../README.md#versioning).
 
@@ -752,3 +753,20 @@ valid. Check original values and consult a clinician when needed.
 - [bp_app/readings.py](../bp_app/readings.py): shared reading fields and normalization.
 - [bp_omblepy_worker.py](../bp_omblepy_worker.py): isolated worker used in bundled builds.
 - [MeaTabularBP.spec](../MeaTabularBP.spec): standalone build configuration.
+
+## Acknowledgements
+
+- [Omblepy](https://github.com/userx14/omblepy) by userx14 and contributors,
+  used through the [felthamn136/omblepy](https://github.com/felthamn136/omblepy)
+  fork as a Git submodule, performs Omron monitor transfers.
+- [Piper](https://github.com/rhasspy/piper) text-to-speech (MIT licence) by
+  Michael Hansen and the Rhasspy project provides the optional offline voices.
+  The Piper Windows release includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+  (GPL-3.0) for phonemisation and [ONNX Runtime](https://onnxruntime.ai/) (MIT).
+- The `en_GB-cori-high` voice, where supplied, was trained by Bryce Beattie on
+  public-domain [LibriVox](https://librivox.org) recordings; its model card is
+  kept alongside the model files. Check the model card of any other voice
+  before distributing it; see [bp_app/piper/README.md](../bp_app/piper/README.md).
+- The pink noise recording is from [AudioCheck](https://www.audiocheck.net/),
+  which states that its tests are for personal and educational use.
+- The Windows desktop and modern voices are part of Windows and are not bundled.

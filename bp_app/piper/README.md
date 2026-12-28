@@ -19,6 +19,14 @@ README is ignored by git.
 3. Build as usual. `MeaTabularBP.spec` copies this folder (except this README)
    into the application, and the installer includes it.
 
+## Licences
+
+Piper itself is MIT licensed. Its Windows release bundles eSpeak NG
+(GPL-3.0, used for phonemisation via `piper_phonemize.dll` and
+`espeak-ng-data`) and ONNX Runtime (MIT). The About tab, README and detailed
+guide credit these components; keep those acknowledgements current if you
+change what is bundled.
+
 ## Recommended voice
 
 `en_GB-cori-high` (British English, female) is recommended for distribution:

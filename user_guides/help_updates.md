@@ -26,7 +26,7 @@ Settings: Save personal details, GP details, agreed values and appearance.
 
 Device Setup: Choose a monitor, transfer readings and configure Bluetooth session assignment.
 
-About: View the application version, purpose and development credit.
+About: View the application version, purpose, development credit and acknowledgements of the open-source components used.
 
 Select the question-mark Help button to open this guide.
 
@@ -190,7 +190,7 @@ The optional Dashboard timer prompts for a first reading after five minutes, wai
 
 Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after the second-reading prompt. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
 
-Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If the optional offline Piper engine has been added, its voices are listed with the suffix "Piper". If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
+Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If the optional offline Piper engine has been added, its voices are listed with the suffix "Piper"; Piper and its voices are credited on the About tab. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
 
 # Page 18
 

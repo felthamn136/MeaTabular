@@ -132,3 +132,16 @@ Transfer tests use simulated readings and do not require a monitor.
 - `docs/`: detailed usage, database and build documentation.
 - `omblepy/`: Omblepy Git submodule.
 - `dist/`: generated builds, excluded from Git.
+
+## Acknowledgements
+
+Monitor transfer uses [Omblepy](https://github.com/userx14/omblepy) by
+userx14 and contributors. Optional spoken guidance can use the
+[Piper](https://github.com/rhasspy/piper) text-to-speech engine (MIT) by
+Michael Hansen and the Rhasspy project, whose Windows release includes
+eSpeak NG (GPL-3.0) and ONNX Runtime (MIT); the recommended `en_GB-cori-high`
+voice was trained by Bryce Beattie on public-domain LibriVox recordings. The
+pink noise recording is from [AudioCheck](https://www.audiocheck.net/) and is
+for personal and educational use. Full details are in the
+[Acknowledgements](<docs/BP Test Display.md#acknowledgements>) section of the
+detailed guide.

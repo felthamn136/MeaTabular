@@ -142,6 +142,8 @@ class AppearanceTests(unittest.TestCase):
                         "Designed by Neil Feltham and developed with AI assistance.",
                         "For record keeping and information only; not a substitute for professional medical advice.",
                     }.issubset(texts))
+                    self.assertTrue(any(text.startswith("Monitor transfer uses Omblepy") and "Piper" in text
+                                        and "AudioCheck.net" in text for text in texts))
                     self.assertTrue(all(label.winfo_ismapped() for label in labels))
                     for label in labels:
                         self.assertLessEqual(label.winfo_rootx() + label.winfo_width(),

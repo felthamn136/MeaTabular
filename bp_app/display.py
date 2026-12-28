@@ -772,6 +772,14 @@ class ReadingDisplay:
         description.pack(anchor="w", fill="x", pady=(0, 16))
         section("VERSION", APP_VERSION)
         credit = section("DESIGN AND DEVELOPMENT", "Designed by Neil Feltham and developed with AI assistance.")
+        acknowledgements = section(
+            "ACKNOWLEDGEMENTS",
+            "Monitor transfer uses Omblepy by userx14 and contributors. Optional spoken guidance can use the "
+            "Piper text-to-speech engine (MIT licence) by Michael Hansen and the Rhasspy project, which includes "
+            "eSpeak NG (GPL-3.0) and ONNX Runtime (MIT); the Cori voice, where supplied, was trained by Bryce "
+            "Beattie on public-domain LibriVox recordings. The pink noise recording is from AudioCheck.net and "
+            "is for personal and educational use.",
+        )
         disclaimer = ttk.Label(
             card, text="For record keeping and information only; not a substitute for professional medical advice.",
             style="DashboardMuted.TLabel", justify="left",
@@ -779,7 +787,7 @@ class ReadingDisplay:
         disclaimer.pack(anchor="w", fill="x")
 
         def wrap_text(event):
-            for label in (description, credit, disclaimer):
+            for label in (description, credit, acknowledgements, disclaimer):
                 label.configure(wraplength=max(1, event.width - 42))
 
         card.bind("<Configure>", wrap_text, add="+")
