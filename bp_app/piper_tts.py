@@ -1,8 +1,8 @@
-"""Discovery of Piper text-to-speech voices and the script that speaks with them.
+"""Discovery of Piper text-to-speech voices.
 
-Piper is an optional, offline neural text-to-speech engine. It is not bundled
+Piper is an offline neural text-to-speech engine. It is not bundled
 in the repository: place the Piper release (``piper.exe`` with its
-``espeak-ng-data`` folder) and one or more voice models (``*.onnx`` with the
+``espeak-ng-data`` folder) and the required voice model (``*.onnx`` with the
 matching ``*.onnx.json``) in any of the folders returned by
 :func:`piper_search_folders`.
 """
@@ -103,30 +103,3 @@ def discover_piper_voices(folders=None):
             except (OSError, ValueError) as exc:
                 errors.append(str(exc))
     return voices, "; ".join(errors) or None
-
-
-def _quote(value):
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def piper_speech_script(executable, model, text, speaker=None):
-    """PowerShell that synthesises ``text`` with Piper to a temporary WAV and plays it."""
-    arguments = f"--model {_quote(model)}"
-    if speaker is not None:
-        arguments += f" --speaker {int(speaker)}"
-    return (
-        "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; "
-        "$OutputEncoding = New-Object System.Text.UTF8Encoding $false; "
-        "$wav = Join-Path ([System.IO.Path]::GetTempPath()) "
-        "('mea-tabula-piper-' + [guid]::NewGuid().ToString('N') + '.wav'); "
-        "try { "
-        # Piper logs to stderr; PowerShell 5.1 would turn that into a terminating error while stopping.
-        "$ErrorActionPreference = 'Continue'; "
-        f"{_quote(text)} | & {_quote(executable)} {arguments} --output_file $wav 2>$null; "
-        "$code = $LASTEXITCODE; $ErrorActionPreference = 'Stop'; "
-        "if ($code -ne 0) { throw ('Piper speech synthesis failed (error ' + $code + ').') }; "
-        "if (-not (Test-Path -LiteralPath $wav)) { throw 'Piper did not produce any audio.' }; "
-        "$player = New-Object System.Media.SoundPlayer($wav); "
-        "try { $player.PlaySync() } finally { $player.Dispose() } "
-        "} finally { Remove-Item -LiteralPath $wav -Force -ErrorAction SilentlyContinue }"
-    )

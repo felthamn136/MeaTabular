@@ -50,10 +50,10 @@ class HelpViewTests(unittest.TestCase):
         help_view.section.current(6)
         help_view.open_section()
         self.assertEqual(help_view.page_number, help_view.manifest["sections"][6]["page"])
-        help_view.search_text.set("  pInK   NoIsE  ")
+        help_view.search_text.set("  pRoMpTeD   Bp  ")
         help_view.search()
         first = help_view.page_number
-        self.assertIn("pink noise", " ".join(help_view.manifest["pages"][first - 1].casefold().split()))
+        self.assertIn("prompted bp", " ".join(help_view.manifest["pages"][first - 1].casefold().split()))
         help_view.search()
         self.assertNotEqual(first, help_view.page_number)
         help_view.search_text.set("Statistics snapshot")
@@ -456,9 +456,12 @@ class HelpViewTests(unittest.TestCase):
             pages = json.loads(archive.read("manifest.json"))["pages"]
         for number in (11, 14, 22):
             self.assertIn("device setup", pages[number - 1].casefold())
+        self.assertIn("HEM-7600T-E", pages[13])
+        self.assertIn("HEM-6232T-E", pages[13])
         self.assertNotIn("device settings", " ".join(pages).casefold())
         self.assertIn("question-mark help button", " ".join(pages[10].casefold().split()))
         self.assertIn("about: view the application version", " ".join(pages[10].casefold().split()))
+        self.assertIn("feature-complete beta", " ".join(pages[10].casefold().split()))
         self.assertIn("alternating row colours make the history, sessions and medication register tables",
                       " ".join(pages[10].casefold().split()))
         self.assertIn("main window requires at least 1024 by 680 pixels", " ".join(pages[10].casefold().split()))
@@ -468,10 +471,16 @@ class HelpViewTests(unittest.TestCase):
                       " ".join(pages[20].casefold().split()))
         self.assertIn("reinstalling or upgrading the beta preserves",
                       " ".join(pages[20].casefold().split()))
+        self.assertIn("a new beta installation uses its bundled empty database template",
+                      " ".join(pages[20].casefold().split()))
+        self.assertIn("setup makes a checked backup of an existing beta database",
+                      " ".join(pages[20].casefold().split()))
         version = (Path(__file__).resolve().parent.parent / "bp_app" / "assets" /
                    "app_version.txt").read_text(encoding="ascii").strip()
         self.assertIn(f"Version {version}", pages[0])
         self.assertNotRegex(" ".join(pages).casefold(), r"\bpoc[\s_-]*\d+")
+        self.assertNotIn("updated working draft", " ".join(pages).casefold())
+        self.assertNotIn("retained from the reference draft", " ".join(pages).casefold())
         for page in pages:
             footers = [line for line in page.splitlines() if "MEA TABULA" in line and "PORTABLE BETA EDITION" in line]
             self.assertTrue(footers)
@@ -497,13 +506,13 @@ class HelpViewTests(unittest.TestCase):
         self.assertIn("prompted bp assistant", appearance)
         self.assertIn("automatically assign new bluetooth readings", sessions)
         self.assertIn("remain unassigned", sessions)
-        self.assertIn("breathing guidance is optional", sessions)
-        self.assertIn("the count is visual", sessions)
+        self.assertIn("begin guided session", sessions)
+        self.assertIn("prompts advance after their speech finishes", sessions)
         self.assertIn("prompted bp assistant", sessions)
         self.assertNotIn("prompted pb assistant", " ".join(pages).casefold())
-        self.assertIn("select finish session afterwards", sessions)
-        self.assertIn("confirm the session has ended", sessions)
-        self.assertIn("otherwise a chime", sessions)
+        self.assertIn("cannot detect or save readings", sessions)
+        self.assertIn("does not advance past a failed speech prompt", sessions)
+        self.assertIn("no separate speech installation is needed", sessions)
         self.assertIn("outside purple", statistics)
         self.assertIn("135/85", statistics)
         self.assertIn("not diagnoses", statistics)

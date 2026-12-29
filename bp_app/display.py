@@ -37,7 +37,7 @@ from .help_view import HelpWindow
 from .home_assessment_view import HomeAssessmentDialog
 from .manual_entry_view import ManualEntryDialog
 from .medication_view import MedicationRegister
-from .monitoring_protocol_view import MonitoringProtocolDialog
+from .prompted_bp_assistant import PromptedAssistantProcess
 from .notes import NoteConflictError, NoteSnapshot, delete_note, load_note, save_note
 from .omblepy_adapter import pair_device
 from .readings import FIELDS, measurement_warnings
@@ -757,7 +757,7 @@ class ReadingDisplay:
         heading.pack(side="left", fill="x", expand=True)
         ttk.Label(heading, text="About Mea Tabula", style="DashboardCard.TLabel",
                   font=("TkDefaultFont", 14, "bold")).pack(anchor="w")
-        ttk.Label(heading, text="Application information", style="DashboardMuted.TLabel").pack(anchor="w")
+        ttk.Label(heading, text="Feature-complete beta", style="DashboardMuted.TLabel").pack(anchor="w")
         ttk.Separator(card).pack(fill="x", pady=(0, 14))
 
         def section(title, text, *, bold=False):
@@ -778,9 +778,9 @@ class ReadingDisplay:
         credit = section("DESIGN AND DEVELOPMENT", "Designed by Neil Feltham and developed with AI assistance.")
         acknowledgements = section(
             "ACKNOWLEDGEMENTS",
-            "Monitor transfer uses Omblepy by userx14 and contributors. Optional spoken guidance can use the "
+            "Monitor transfer uses Omblepy by userx14 and contributors. Spoken guidance uses the "
             "Piper text-to-speech engine (MIT licence) by Michael Hansen and the Rhasspy project, which includes "
-            "eSpeak NG (GPL-3.0) and ONNX Runtime (MIT); the Cori voice, where supplied, was trained by Bryce "
+            "eSpeak NG (GPL-3.0) and ONNX Runtime (MIT); the Cori voice was trained by Bryce "
             "Beattie on public-domain LibriVox recordings. The pink noise recording is from AudioCheck.net and "
             "is for personal and educational use.",
         )
@@ -910,7 +910,12 @@ class ReadingDisplay:
         if self.monitoring_protocol_dialog is not None and self.monitoring_protocol_dialog.winfo_exists():
             self.monitoring_protocol_dialog.lift()
             return
-        self.monitoring_protocol_dialog = MonitoringProtocolDialog(self.root, center_window)
+        try:
+            self.monitoring_protocol_dialog = PromptedAssistantProcess(
+                self.root, lambda detail: messagebox.showerror("Could not open BP Assistant", detail, parent=self.root),
+            )
+        except (OSError, RuntimeError) as exc:
+            messagebox.showerror("Could not open BP Assistant", str(exc), parent=self.root)
 
     def change_chart_accessibility(self, event):
         selected = self.dashboard.accessibility_choice.get()

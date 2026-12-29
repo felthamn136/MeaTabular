@@ -1,4 +1,4 @@
-# Omron Evolv test display
+# Mea Tabula blood pressure display
 
 Run the commands below from the project root.
 
@@ -245,43 +245,22 @@ entire preview before saving. Changing report options invalidates the preview;
 later database changes do not change it. The PDF is descriptive and is not a
 clinical assessment. Missing events do not imply non-compliance.
 
-For guided timing, select **Prompted BP Assistant** on
-Dashboard and press Start. The stopwatch prompts for the first reading at five
-minutes, continues through the one-minute reading period and three more minutes,
-then prompts for the second reading, normally at 09:00. After taking the second
-reading, select **Finish session** to stop the stopwatch and confirm the session
-has ended. Reset starts the process over. The app
-cannot detect actual readings: ensure they are at least one minute apart. The
-popup summarises NICE guidance; this specific timer sequence is a prompting aid,
-not a NICE requirement. Select **Show NICE home monitoring guidance (NG136)**
-to read the full guidance in a separate themed window. The timer does not save or detect readings.
-**Breathing guidance** is optional and independent of pink noise. During the
-first five minutes it displays settling and natural-breathing instructions,
-then a visual five-second in/out count, followed by normal breathing. Stop if
-uncomfortable; paced breathing may affect readings, so follow the clinician's
-instructions. **Spoken guidance** optionally reads stage instructions using a
-local Windows voice; the count is visual. Select an installed compatible voice
-by name and reported gender. Both desktop and newer Windows voices are listed;
-availability varies and voices are not bundled. If one voice list cannot be
-loaded, the other remains available and an error is displayed.
-Voices from the optional offline [Piper](https://github.com/rhasspy/piper)
-engine are listed with the suffix "Piper" when a `piper` folder containing
-`piper.exe` and `*.onnx` voice models (each with its `.onnx.json` file) is
-found in the application's `bp_app\piper` folder, next to `MeaTabularBP.exe`,
-or in `%LOCALAPPDATA%\MeaTabularBP\piper` (`MeaTabularBP-Beta\piper` for the
-beta). Piper speech is synthesised to a temporary WAV file that is removed
-after playback; see [bp_app/piper/README.md](../bp_app/piper/README.md).
-Voice changes take effect at the next spoken prompt. Reading prompts use speech
-when enabled and otherwise a chime; if speech fails, the chime is used instead.
-An audio error is displayed without stopping the timer or visual guidance. The
-reading prompt timings are unchanged.
-Tick **Pink noise** to loop a local WAV file during the initial rest and final
-three-minute interval. It stops during the one-minute reading period, at the
-second-reading prompt, and when the timer resets or closes. The
-recording is included in the application; if unavailable, choose a local WAV.
-Use the computer's audio controls to adjust the volume. [AudioCheck](https://www.audiocheck.net/)
-states that its tests are for personal and educational use; commercial use
-requires permission.
+For guided timing, select **Prompted BP Assistant** on the Dashboard, then
+select **Begin Guided Session**. Follow the spoken prompts and select a
+breathing exercise when asked. Prompts advance after their speech has finished;
+timed activities begin after their spoken instructions. The separate **Start**
+button starts a breathing preview rather than the guided session.
+
+The assistant is a prompting aid: it cannot detect or save readings. Ensure
+actual readings are at least one minute apart; if you miss a prompt, restart
+or follow your clinician's advice. The timer sequence is not a NICE requirement.
+Stop if uncomfortable, and follow your clinician's instructions.
+
+Speech uses the offline [Piper](https://github.com/rhasspy/piper) engine and
+the `en_GB-cori-high` voice. A configured Piper runtime and voice are required;
+the assistant reports an error if they are unavailable or speech fails.
+See [bp_app/piper/README.md](../bp_app/piper/README.md) for installation and
+licensing details. The application does not advance past a failed speech prompt.
 
 For a separate optional **Home Monitoring Assessment**, select a monitoring
 start date (day 1) and end date, load readings and explicitly confirm the
@@ -392,8 +371,9 @@ an unfamiliar device. Wait for the app's pairing result. Pairing changes the
 monitor's pairing configuration and may affect other connections. Once paired,
 put it in normal Bluetooth transfer mode and select **Connect and save device**.
 The app imports user 1 readings into the current person's database.
-Only the Evolv has been tested in this app; the other listed models have basic
-readout support in Omblepy but require app-level hardware testing.
+The app has been tested with the Omron EVOLV (HEM-7600T-E) and RS7 Intelli IT
+(HEM-6232T-E). Other listed models have basic readout support in Omblepy but
+require app-level hardware testing.
 
 After a successful transfer, the selected model, address and advertised name
 are saved in `device.json` alongside the database, separately from readings.
@@ -470,11 +450,11 @@ python .\tools\build_help.py .\user_guides\Mea_Tabula_User_Guide_Current.pdf .\b
 Refresh these source copies after updating the version or guide content.
 The generation tools are not needed to run Help.
 
-To bundle the optional Piper text-to-speech engine, place the Piper Windows
-release and voice models in `bp_app\piper` before building, as described in
-[bp_app/piper/README.md](../bp_app/piper/README.md). The folder is ignored by
-git and copied into the build only when present; the application works
-without it.
+The Prompted BP Assistant requires the Piper Windows runtime and Cori high
+voice in `bp_app\piper` before building, as described in
+[bp_app/piper/README.md](../bp_app/piper/README.md). These files are ignored
+by git. The build checks and bundles the runtime, voice and Microsoft
+runtime DLLs; users do not need to install them separately.
 
 PyInstaller builds for the operating system on which it runs. A Linux build
 must be made and tested on Linux; Linux packaging and Bluetooth transfer have
@@ -495,21 +475,24 @@ see the [versioning convention](../README.md#versioning). If overriding
 ```powershell
 python -m PyInstaller .\MeaTabularBP.spec
 python -m PyInstaller --onefile --name MeaTabulaBackup --paths . --distpath .\dist\installer-tools --workpath .\build\installer-backup --specpath .\build .\tools\installer_backup.py
+python -c "from pathlib import Path; from bp_app.paths import verify_empty_database; verify_empty_database(Path(r'dist\MeaTabularBP\_internal\bp_app\assets\empty-readings.sqlite3'))"
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\installer\MeaTabula.iss
 ```
 
 Use the actual path to `ISCC.exe` if installed elsewhere. The resulting
-`dist\installer\MeaTabula-Beta-Setup-<version>.exe` is an unsigned test installer, not a
+`dist\installer\MeaTabula-Beta-Setup-<version>.exe` is an unsigned beta installer, not a
 production release. The target needs 64-bit Windows 10 or later and working
 Bluetooth support for monitor transfer; it does not need a separate Python,
-SQLite or Omblepy installation.
+SQLite, Omblepy, Qt or Piper installation.
 
 The packaged beta uses its own database and transfer folder, separate from
-source runs and earlier installations. On first launch it creates an empty
-database; it does not import or delete earlier data. Reinstalling or upgrading
+source runs and earlier installations. On first launch it copies its bundled,
+verified empty database template; it does not import or delete earlier data. Reinstalling or upgrading
 preserves beta data, rather than resetting it. The installer excludes
 SQLite/database files, CSV files and known application data JSON files from
-the application payload. Build from a clean output folder and review the
+the application payload, except for the explicitly included empty template.
+The build generates this template from the current schema; verify it is empty
+before compiling the installer. Build from a clean output folder and review the
 release contents for personal data before distributing: filename exclusions
 cannot identify data hidden under other names or inside archives.
 

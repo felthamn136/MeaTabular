@@ -8,16 +8,13 @@ from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
+from .palette import (
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BORDER, APPROVED_HOVER,
+    APPROVED_MUTED, APPROVED_SELECTED, APPROVED_SURFACE, APPROVED_TEXT,
+)
+
 
 LIGHT_THEME = "MeaTabularLight"
-APPROVED_BACKGROUND = "#dfe7f5"
-APPROVED_SURFACE = "#e9eef8"
-APPROVED_TEXT = "#071850"
-APPROVED_BLUE = "#0065e8"
-APPROVED_BORDER = "#b9c9e6"
-APPROVED_HOVER = "#d4e4fa"
-APPROVED_SELECTED = "#b8d2f6"
-APPROVED_MUTED = "#40577c"
 ALTERNATE_ROW_BACKGROUND = "#d7e3f5"
 ALTERNATE_ROW_TAG = "alternate-row"
 
@@ -32,6 +29,8 @@ def alternating_row_tags(index):
 
 def _rounded_style_image(root, fill, outline, background, size, radius):
     scale = 3
+    # Tk tiles the image's centre when drawing large widgets.
+    size = max(size, 128)
     image = Image.new("RGBA", (size * scale, size * scale), background)
     ImageDraw.Draw(image).rounded_rectangle(
         (scale, scale, (size - 1) * scale - 1, (size - 1) * scale - 1),
@@ -252,15 +251,16 @@ class Appearance:
                 )
             }
             images_by_theme[theme] = images
-            style.element_create("ApprovedCard.border", "image", images["card"], border=6, sticky="nsew")
+            style.element_create("ApprovedCard.border", "image", images["card"],
+                                 border=6, width=20, height=20, sticky="nsew")
             style.element_create("ApprovedButton.border", "image", images["button"],
-                                 ("active", images["hover"]), border=4, sticky="nsew")
+                                 ("active", images["hover"]), border=4, width=16, height=16, sticky="nsew")
             style.element_create("ApprovedPrimary.border", "image", images["primary"],
                                  ("disabled", images["primary_disabled"]), ("active", images["primary_hover"]),
-                                 border=4, sticky="nsew")
+                                 border=4, width=16, height=16, sticky="nsew")
             style.element_create("ApprovedTab.border", "image", images["button"],
                                  ("selected", images["selected"]), ("active", images["hover"]),
-                                 border=6, sticky="nsew")
+                                 border=6, width=16, height=16, sticky="nsew")
 
         style.layout("ApprovedCard.TFrame", [("ApprovedCard.border", {"sticky": "nswe"})])
         style.layout("SettingsCard.TLabelframe", [("ApprovedCard.border", {"sticky": "nswe"})])

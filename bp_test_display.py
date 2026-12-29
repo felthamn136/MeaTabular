@@ -6,6 +6,20 @@ import sqlite3
 import sys
 import uuid
 from pathlib import Path
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--prompted-bp-assistant"]:
+    from bp_app.prompted_bp_assistant import run_assistant
+
+    if len(sys.argv) != 6:
+        raise SystemExit("Invalid Prompted BP Assistant arguments.")
+    try:
+        result = run_assistant(int(sys.argv[2]), sys.argv[3], sys.argv[4],
+                               Path(sys.argv[5]).with_name("ready"))
+    except Exception as exc:
+        Path(sys.argv[5]).write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
+        raise
+    raise SystemExit(result)
+
 import tkinter as tk
 from bp_app import themed_messagebox as messagebox
 
@@ -13,7 +27,7 @@ from bp_app.branding import set_application_icon
 from bp_app.display import ReadingDisplay
 from bp_app.omblepy_adapter import download_readings as download_readings
 from bp_app.omblepy_adapter import load_readings as load_readings
-from bp_app.paths import prepare_database_path, user_data_locations
+from bp_app.paths import prepare_database_path, prepare_packaged_database, user_data_locations
 from bp_app.preview_files import cleanup_abandoned_previews
 from bp_app.readings import FIELDS as FIELDS
 from bp_app.readings import normalize_reading as normalize_reading
@@ -42,7 +56,11 @@ def main():
     root.withdraw()
     set_application_icon(root)
     try:
-        database = prepare_database_path(database_home, data_root)
+        if getattr(sys, "frozen", False):
+            template = Path(__file__).resolve().parent / "bp_app" / "assets" / "empty-readings.sqlite3"
+            database = prepare_packaged_database(database_home, data_root, template)
+        else:
+            database = prepare_database_path(database_home, data_root)
         initialize_database(database)
         validate_current_database(database)
         mark_database_required(database, data_root)

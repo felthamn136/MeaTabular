@@ -6,9 +6,9 @@
 
 Mea Tabula is a Windows personal health-record application. Have your computer and any monitoring instructions from your healthcare professional available. A connected monitor is not needed to review readings already stored.
 
-Open the supplied application or launcher. The Dashboard appears first. The main window requires at least 1024 by 680 pixels; allow extra screen space for window borders, the taskbar and display scaling. Windows appearance can affect the layout.
+Open Mea Tabula Beta from the Start menu or desktop shortcut. The Dashboard appears first. The main window requires at least 1024 by 680 pixels; allow extra screen space for window borders, the taskbar and display scaling. Windows appearance can affect the layout.
 
-Mea Tabula is a record-keeping aid, not a medical assessment, diagnostic system or substitute for professional advice. Retain an independent record of important information during beta use.
+This feature-complete beta is a record-keeping aid, not a medical assessment, diagnostic system or substitute for professional advice. Retain an independent record of important information during beta use.
 
 ### 5.2 Finding your way around
 
@@ -88,7 +88,7 @@ Charts and statistics are descriptive. The reference lines are not a diagnosis o
 
 ### 6.6 Dashboard shortcuts
 
-Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Assistant opens the optional timer. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
+Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Assistant opens the guided prompting aid. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
 
 ### 6.7 Appearance and calendars
 
@@ -104,13 +104,13 @@ To print, select the printer icon in Help. Print preview opens on the current pa
 
 ### 7.1 Before connecting a monitor
 
-Turn on Windows Bluetooth and keep your monitor nearby. Only the Evolv has been tested with this application; other listed models need application-level hardware testing. The app imports monitor user 1; Omron Complete ECG is not downloaded.
+Turn on Windows Bluetooth and keep your monitor nearby. The app has been tested with the Omron EVOLV (HEM-7600T-E) and RS7 Intelli IT (HEM-6232T-E); other listed models need application-level hardware testing. The app imports monitor user 1; Omron Complete ECG is not downloaded.
 
 Pairing changes the monitor's pairing configuration and may affect other connections. Use Pair monitor for a new or reset monitor, or when the app reports a pairing-key mismatch. A working monitor does not need pairing on every transfer.
 
 ### 7.2 Pair and connect
 
-1. Open Device Setup and choose your exact Monitor model. For Evolv, select HEM-7600T.
+1. Open Device Setup and choose your exact Monitor model. For EVOLV, select HEM-7600T; for RS7 Intelli IT, select HEM-6232T.
 
 2. Put the monitor in pairing mode. On Evolv, hold its Bluetooth button until -P- blinks. Select Find nearby devices, then choose your monitor, or enter its Bluetooth address manually. Confirm the model and address: nearby names do not prove a device's identity.
 
@@ -186,11 +186,13 @@ To change assignments in a completed session, first choose Resume Selected. Use 
 
 ### 9.4 Prompted BP Assistant
 
-The optional Dashboard timer prompts for a first reading after five minutes, waits one minute and then three more before the second. The stopwatch continues while you take the second reading; select Finish session afterwards to stop it and confirm the session has ended. It does not save or detect readings. Ensure actual readings are at least one minute apart and follow your clinician's advice. This timer sequence is not a NICE requirement. Select Show NICE home monitoring guidance (NG136) to read the full guidance in a separate window.
+Select Prompted BP Assistant on the Dashboard, then Begin Guided Session. Follow the spoken prompts and select a breathing exercise when asked. Prompts advance after their speech finishes; timed activities begin after their spoken instructions. The separate Start button starts a breathing preview rather than the guided session.
 
-Pink noise optionally plays during the initial rest and the final three-minute interval, not during the one-minute reading period or after the second-reading prompt. Reset restarts the sequence; use the computer's audio controls for volume. If the supplied WAV is unavailable, choose a local WAV when prompted.
+The assistant adapts to the available screen; scroll if needed. Icons identify session time, breathing rate and cycles.
 
-Breathing guidance is optional and separate from pink noise. During the first five minutes, it shows settling, natural breathing, a gentle five-second in/out count and a return to normal breathing. Spoken guidance reads the stage instructions; the count is visual. Choose an installed desktop or newer Windows voice; voices vary by computer. If the optional offline Piper engine has been added, its voices are listed with the suffix "Piper"; see the FAQ and About tab for acknowledgements. If a voice list cannot load, the other remains available and an error is shown. Reading prompts use speech if enabled, otherwise a chime. Stop if uncomfortable. Paced breathing may affect readings: follow your clinician's instructions.
+The assistant is a prompting aid: it cannot detect or save readings. Ensure actual readings are at least one minute apart; if you miss a prompt, restart or follow your clinician's advice. The timer sequence is not a NICE requirement. Stop if uncomfortable and follow your clinician's instructions.
+
+The installer includes the offline Piper engine and Cori high voice; no separate speech installation is needed. The assistant reports an error if speech fails and does not advance past a failed speech prompt. Check the computer's volume and audio output.
 
 # Page 18
 
@@ -258,7 +260,7 @@ The packaged beta stores its database at %USERPROFILE%\MeaTabula-Beta\SQLite_Use
 
 When uninstalling, you can keep these files (the default) or confirm their permanent removal. Files exported elsewhere and Windows Bluetooth pairing are not removed. Silent uninstall keeps the data.
 
-The beta starts with an empty database, separate from earlier installations. Reinstalling or upgrading the beta preserves its own readings. Running from source uses %USERPROFILE%\SQLite_UserDate\readings.sqlite3 and %LOCALAPPDATA%\MeaTabularBP\readings\tests instead.
+On first launch, a new beta installation uses its bundled empty database template, separate from source runs and earlier installations. Reinstalling or upgrading the beta preserves its existing data; it does not reset the database. Close the app before setup. Setup makes a checked backup of an existing beta database before installing. Running from source uses %USERPROFILE%\SQLite_UserDate\readings.sqlite3 and %LOCALAPPDATA%\MeaTabularBP\readings\tests instead.
 
 These files, reports and temporary previews may contain health or identifying information and are not protected by application-level encryption. Restrict computer access, protect backups and use encryption and secure sharing appropriate to your circumstances.
 
@@ -284,7 +286,7 @@ Check the Windows account and database. Broaden the Measurement History period f
 
 Check Bluetooth is enabled, the correct monitor is paired in Windows and the monitor is in transfer mode. In Device Setup confirm the model, nearby name and Bluetooth address; a discovered name alone does not prove identity. Retry Find nearby devices or enter the correct address, then retry transfer. Use Show technical details or View error log if needed.
 
-Only Evolv has been tested with this application. Other listed models have basic Omblepy support but need app-level testing. The error log excludes measurements and raw device output.
+The EVOLV and RS7 Intelli IT have been tested with this application. Other listed models have basic Omblepy support but need app-level testing. The error log excludes measurements and raw device output.
 
 ### 14.3 A Bluetooth reading is unassigned
 
@@ -298,9 +300,9 @@ For manual entry, check every required value and ensure each date and time is un
 
 Check saved required personal details, the selected period and the one-year limit. The full GP report also requires agreed values; the assessment report can be previewed without them but will not show reference lines. If assessment data has changed, reload and review the selection. Changing a report option requires a fresh preview before saving. Read any error rather than assuming a PDF was saved.
 
-### 14.6 No pink noise is heard
+### 14.6 Assistant speech is not heard
 
-Tick Pink noise and check the protocol is in the initial rest or final three-minute interval. Playback is silent during the one-minute reading period and after completion. Check computer volume and audio output; if prompted, select an available local WAV file.
+Select Begin Guided Session, not the separate breathing preview Start button. Check the computer's volume and audio output. If a speech error appears, note the message and try resetting. The beta installer includes Piper and the Cori high voice.
 
 # Page 23
 
@@ -308,7 +310,7 @@ Tick Pink noise and check the protocol is in the initial rest or final three-min
 
 ### Do I need a monitor?
 
-No. You can review saved readings, enter them manually or import a suitable CSV. Bluetooth transfer requires a supported, paired monitor. Only Evolv has been tested with this app; other listed models need further app-level testing.
+No. You can review saved readings, enter them manually or import a suitable CSV. Bluetooth transfer requires a supported, paired monitor. The EVOLV and RS7 Intelli IT have been tested; other listed models need further app-level testing.
 
 ### Does the timer save readings?
 
@@ -344,7 +346,7 @@ The About tab shows the installed version. Versions use MAJOR.MINOR.PATCH: major
 
 ### Which open-source components are used?
 
-Omblepy (userx14 and contributors) for monitor transfer; Piper text-to-speech (MIT) by Michael Hansen and the Rhasspy project, with eSpeak NG (GPL-3.0) and ONNX Runtime (MIT), for optional offline voices; the Cori voice, where supplied, by Bryce Beattie from public-domain LibriVox recordings; and AudioCheck.net pink noise, for personal and educational use. The About tab repeats these credits.
+Omblepy (userx14 and contributors) for monitor transfer; Piper text-to-speech (MIT) by Michael Hansen and the Rhasspy project, with eSpeak NG (GPL-3.0) and ONNX Runtime (MIT), for offline speech; the Cori voice by Bryce Beattie from public-domain LibriVox recordings; and AudioCheck.net pink noise, for personal and educational use.
 
 ### A final reminder
 

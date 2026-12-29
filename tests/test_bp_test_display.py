@@ -39,6 +39,21 @@ class ReadingTests(unittest.TestCase):
         app.settings.accessibility.set(value)
         app.change_chart_accessibility(None)
 
+    def test_dashboard_reports_assistant_startup_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(root.destroy)
+            app = ReadingDisplay(root, data, data, data / "readings.sqlite3")
+            with (
+                patch("bp_app.display.PromptedAssistantProcess", side_effect=RuntimeError("Piper missing")),
+                patch("bp_app.display.messagebox.showerror") as error,
+            ):
+                app.dashboard.monitoring_protocol_button.invoke()
+            error.assert_called_once_with("Could not open BP Assistant", "Piper missing", parent=root)
+            self.assertIsNone(app.monitoring_protocol_dialog)
+
     def test_settings_backup_uses_selected_path_and_reports_errors(self):
         with tempfile.TemporaryDirectory() as folder:
             data = Path(folder)
@@ -735,12 +750,14 @@ class ReadingTests(unittest.TestCase):
             app.dashboard.assessment_button.invoke()
             self.assertEqual(app.assessment_dialog.title(), "Home Monitoring Assessment")
             app.assessment_dialog.close()
-            app.dashboard.monitoring_protocol_button.invoke()
-            self.assertEqual(app.monitoring_protocol_dialog.title(), "Prompted BP Assistant")
-            protocol_dialog = app.monitoring_protocol_dialog
-            app.dashboard.monitoring_protocol_button.invoke()
-            self.assertIs(app.monitoring_protocol_dialog, protocol_dialog)
-            app.monitoring_protocol_dialog.close()
+            with patch("bp_app.display.PromptedAssistantProcess") as assistant:
+                app.dashboard.monitoring_protocol_button.invoke()
+                protocol_dialog = app.monitoring_protocol_dialog
+                assistant.assert_called_once()
+                app.dashboard.monitoring_protocol_button.invoke()
+                self.assertIs(app.monitoring_protocol_dialog, protocol_dialog)
+                protocol_dialog.lift.assert_called_once()
+                protocol_dialog.close()
             self.assertTrue(all(
                 widget.instate(["disabled"]) for widget in buttons
                 if widget not in (

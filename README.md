@@ -1,9 +1,11 @@
 # MeaTabularBP
 
-MeaTabularBP is a work-in-progress personal blood pressure application. It
-imports readings from a paired Omron Evolv using
+MeaTabularBP is a feature-complete beta personal blood pressure application. It
+imports readings from compatible paired Omron monitors using
 [Omblepy](https://github.com/felthamn136/omblepy) and stores them locally in
-SQLite. Development and Bluetooth testing are on Windows.
+SQLite. Development and Bluetooth testing are on Windows. The application has
+been tested with the Omron EVOLV (HEM-7600T-E) and RS7 Intelli IT
+(HEM-6232T-E).
 
 ## Features
 
@@ -60,13 +62,13 @@ Alternatively, if you have already built the Windows application, run
 
 ## Windows test installer
 
-The unsigned per-user test installer includes Python, SQLite, Omblepy and its
-dependencies. Windows may show an unsigned-publisher warning. One real
-monitor reading has been transferred successfully, but installation on a
+The unsigned per-user beta installer includes Python, SQLite, Omblepy, Qt and
+the offline Piper runtime and Cori voice. No separate speech installation is
+needed. Windows may show an unsigned-publisher warning. Installation on a
 separate clean Windows machine still needs testing.
 
-A first packaged beta starts with an empty, separate database, even if an
-earlier version has data. Existing data is not deleted or imported.
+A first packaged beta starts with a bundled empty database template, separate
+from earlier versions. Existing data is not deleted or imported.
 Reinstallation or upgrade preserves beta readings. Close all copies of the app
 before setup and do not reopen them until it finishes. If a beta database is found, setup
 creates a checked `readings.pre-installer-*.sqlite3` backup alongside it;
@@ -89,9 +91,12 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.8`, not a released version. This beta applies the approved light
-style throughout the application and adds alternating row colours to the
-history, sessions and medication tables. Earlier betas added optional offline
+`0.2.0-beta.11`, a feature-complete beta build. It makes the Prompted BP
+Assistant fit smaller screens, adds metric icons and bundles a verified empty
+database template for new installations. Beta 10 replaced the assistant with
+the verified sequence and bundled its offline speech dependencies. Earlier betas improved startup performance and applied the approved light style
+throughout the application, added alternating row colours to the history,
+sessions and medication tables, and added optional offline
 Piper voices to the Prompted BP Assistant, bundled the public-domain
 `en_GB-cori-high` voice in the installer, credited third-party components,
 corrected the name of the Prompted BP Assistant,
@@ -120,8 +125,8 @@ Confirm the device yourself: Bluetooth names do not prove its model. For a new
 or reset monitor, select **Pair monitor**, follow the pairing-mode instructions
 and approve any Windows pairing prompt. Pairing changes the monitor's pairing
 configuration and can affect other connections. Then put it in transfer mode
-and select **Connect and save device**. The app imports user 1 and has only been
-tested with the Evolv. For subsequent transfers, use **Synchronise** on the
+and select **Connect and save device**. The app imports user 1. For subsequent
+transfers, use **Synchronise** on the
 Dashboard. **Forget saved device** removes the saved selection only; it does
 not remove the Windows Bluetooth bond or change the monitor.
 
@@ -163,7 +168,7 @@ Transfer tests use simulated readings and do not require a monitor.
 ## Acknowledgements
 
 Monitor transfer uses [Omblepy](https://github.com/userx14/omblepy) by
-userx14 and contributors. Optional spoken guidance can use the
+userx14 and contributors. The Prompted BP Assistant uses the
 [Piper](https://github.com/rhasspy/piper) text-to-speech engine (MIT) by
 Michael Hansen and the Rhasspy project, whose Windows release includes
 eSpeak NG (GPL-3.0) and ONNX Runtime (MIT); the recommended `en_GB-cori-high`

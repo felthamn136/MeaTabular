@@ -8,10 +8,10 @@ from pathlib import Path
 from tkinter import ttk
 from unittest.mock import patch
 
-from PIL import Image, ImageChops, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageTk
 
 from bp_app.appearance import (
-    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_SURFACE, APPROVED_TEXT, LIGHT_THEME,
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BORDER, APPROVED_SURFACE, APPROVED_TEXT, LIGHT_THEME,
 )
 from bp_app.branding import set_application_icon
 from bp_app.dashboard import WrappingFrame
@@ -133,7 +133,7 @@ class AppearanceTests(unittest.TestCase):
                 version = (Path(__file__).resolve().parent.parent / "bp_app" / "assets" /
                            "app_version.txt").read_text(encoding="ascii").strip()
                 self.assertTrue({
-                    "About Mea Tabula", "Mea Tabula", version,
+                    "About Mea Tabula", "Mea Tabula", "Feature-complete beta", version,
                     "Mea Tabula helps you record, store and report your home blood pressure readings "
                     "in one easy-to-use application.",
                     "Designed by Neil Feltham and developed with AI assistance.",
@@ -265,6 +265,47 @@ class AppearanceTests(unittest.TestCase):
         for button, icons in self.app.action_icons.items():
             images = tuple(map(str, button.tk.splitlist(button.cget("image"))))
             self.assertEqual(images, (str(icons[0]), "disabled", str(icons[1])))
+
+    def test_rounded_style_tiles_preserve_edges_and_button_size(self):
+        images = self.root._approved_dashboard_images[LIGHT_THEME]
+        for name, size, radius, border in (("card", 20, 6, 6), ("button", 16, 4, 4)):
+            with self.subTest(name=name):
+                scale = 3
+                original = Image.new("RGBA", (size * scale, size * scale), APPROVED_BACKGROUND)
+                ImageDraw.Draw(original).rounded_rectangle(
+                    (scale, scale, (size - 1) * scale - 1, (size - 1) * scale - 1),
+                    radius=radius * scale, fill=APPROVED_SURFACE, outline=APPROVED_BORDER, width=scale,
+                )
+                original = original.resize((size, size), Image.Resampling.LANCZOS).convert("RGB")
+                tile = ImageTk.getimage(images[name]).convert("RGB")
+                self.assertGreater(tile.width, size)
+                for x in (0, border, size - border):
+                    for y in (0, border, size - border):
+                        width = border if x != border else 1
+                        height = border if y != border else 1
+                        tx = tile.width - border if x == size - border else x
+                        ty = tile.height - border if y == size - border else y
+                        self.assertIsNone(ImageChops.difference(
+                            original.crop((x, y, x + width, y + height)),
+                            tile.crop((tx, ty, tx + width, ty + height)),
+                        ).getbbox())
+
+        reference_image = ImageTk.PhotoImage(original, master=self.root)
+        style = ttk.Style(self.root)
+        style.element_create("ReferenceButton.border", "image", reference_image, border=4, sticky="nsew")
+        style.layout("Reference.TButton", [("ReferenceButton.border", {"sticky": "nswe", "children": [
+            ("Button.focus", {"sticky": "nswe", "children": [
+                ("Button.padding", {"sticky": "nswe", "children": [
+                    ("Button.label", {"sticky": "nswe"}),
+                ]}),
+            ]}),
+        ]})])
+        style.configure("Reference.TButton", padding=(5, 1))
+        old = ttk.Button(self.root, text="Actions", style="Reference.TButton")
+        new = ttk.Button(self.root, text="Actions", style="ApprovedAction.TButton")
+        self.root.update_idletasks()
+        self.assertEqual((old.winfo_reqwidth(), old.winfo_reqheight()),
+                         (new.winfo_reqwidth(), new.winfo_reqheight()))
 
     def test_approved_styles_extend_to_tabs_controls_and_popups(self):
         style = ttk.Style(self.root)
@@ -742,9 +783,6 @@ class AppearanceTests(unittest.TestCase):
             ("CSV import", lambda: (self.app.open_csv_import(), self.app.csv_import_dialog)[1]),
             ("report", lambda: (self.app.open_report(), self.app.report_dialog)[1]),
             ("assessment", lambda: (self.app.open_assessment(), self.app.assessment_dialog)[1]),
-            ("monitoring", lambda: (
-                self.app.open_monitoring_protocol(), self.app.monitoring_protocol_dialog,
-            )[1]),
             ("medication", lambda: MedicationDialog(self.app.medication_register)),
             ("event", lambda: EventDialog(self.app.medication_register)),
         )
@@ -755,7 +793,6 @@ class AppearanceTests(unittest.TestCase):
             "report": {"Preview PDF", "Save reviewed PDF"},
             "assessment": {"Load readings", "Confirm selected", "Confirm all shown", "Calculate assessment",
                            "Preview assessment report", "Save reviewed report"},
-            "monitoring": {"Start"},
             "medication": {"Save"},
             "event": {"Save"},
         }
@@ -804,92 +841,12 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(dialog.restore_button.cget("style"), self.app.delete_reading_button.cget("style"))
         dialog.destroy()
 
-    def test_protocol_fixed_layout_and_guidance_remain_accessible(self):
-        self.root.attributes("-alpha", 0)
-        self.root.deiconify()
-        self.root.geometry("1100x800+180+100")
-        self.root.update()
-        self.app.open_monitoring_protocol()
-        dialog = self.app.monitoring_protocol_dialog
-        self.addCleanup(dialog.close)
-        dialog.geometry("+0+0")
-        with self.subTest():
-            dialog.breathing_enabled.set(True)
-            dialog.toggle_breathing()
-            dialog.phase = "rest"
-            dialog.update_breathing(120)
-            dialog.voice_status.set("No Windows voice labelled female is available.")
-            dialog.speech_status.set("Spoken stage guidance is on; the breathing count is shown on screen.")
-            self.root.update()
-            self.assertEqual(tuple(map(int, dialog.resizable())), (0, 0))
-            widgets = [dialog]
-            for widget in widgets:
-                widgets.extend(widget.winfo_children())
-            self.assertFalse(any(isinstance(widget, (tk.Canvas, ttk.Scrollbar)) for widget in widgets))
-            for widget in (dialog.start_button, dialog.safety_label, dialog.guidance_button,
-                           dialog.breathing_card):
-                self.assertTrue(widget.winfo_ismapped())
-                self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight())
-                self.assertLessEqual(
-                    widget.winfo_rooty() + widget.winfo_height(),
-                    dialog.winfo_rooty() + dialog.winfo_height(),
-                )
-            self.assertIn("at least one minute apart", dialog.safety_label.cget("text"))
-            self.assertIn("not a NICE requirement", dialog.safety_label.cget("text"))
-            dialog.guidance_button.invoke()
-            guidance = dialog.guidance_window
-            self.root.update()
-            for origin, size in (("winfo_rootx", "winfo_width"), ("winfo_rooty", "winfo_height")):
-                self.assertLessEqual(abs(
-                    getattr(guidance, origin)() + getattr(guidance, size)() / 2
-                    - getattr(dialog, origin)() - getattr(dialog, size)() / 2
-                ), 2)
-            self.assertEqual(guidance.cget("background"), APPROVED_BACKGROUND)
-            guidance_widgets = [guidance]
-            for widget in guidance_widgets:
-                guidance_widgets.extend(widget.winfo_children())
-            labels = [widget for widget in guidance_widgets if isinstance(widget, ttk.Label)]
-            buttons = [widget for widget in guidance_widgets if isinstance(widget, ttk.Button)]
-            self.assertTrue(any("For confirming a diagnosis" in widget.cget("text") for widget in labels))
-            self.assertTrue(all(str(widget.cget("style")).startswith(("Popup.", "Protocol"))
-                                for widget in labels))
-            self.assertEqual([button.cget("style") for button in buttons], ["Popup.TButton"])
-            self.assertIs(guidance.grab_current(), guidance)
-            dialog.show_guidance()
-            self.assertIs(dialog.guidance_window, guidance)
-            buttons[0].invoke()
-            self.assertFalse(guidance.winfo_exists())
-            self.assertIsNone(dialog.grab_current())
-            with patch.object(dialog, "wait_window") as wait:
-                dialog.show_error("Could not play pink noise", "Audio error")
-            error = wait.call_args.args[0]
-            self.root.update()
-            self.assertEqual(error.cget("background"), APPROVED_BACKGROUND)
-            for origin, size in (("winfo_rootx", "winfo_width"), ("winfo_rooty", "winfo_height")):
-                self.assertLessEqual(abs(
-                    getattr(error, origin)() + getattr(error, size)() / 2
-                    - getattr(dialog, origin)() - getattr(dialog, size)() / 2
-                ), 2)
-            error_widgets = [error]
-            for widget in error_widgets:
-                error_widgets.extend(widget.winfo_children())
-            self.assertTrue(any(isinstance(widget, ttk.Label) and widget.cget("text") == "Audio error"
-                                and widget.cget("style") == "Popup.TLabel" for widget in error_widgets))
-            error_buttons = [widget for widget in error_widgets if isinstance(widget, ttk.Button)]
-            self.assertEqual([button.cget("style") for button in error_buttons], ["Popup.TButton"])
-            error_buttons[0].invoke()
-            self.assertFalse(error.winfo_exists())
-
-    def test_app_messages_follow_theme_and_assistant_position(self):
+    def test_app_messages_follow_theme_and_app_position(self):
         self.root.attributes("-alpha", 0)
         self.root.geometry("1100x800+180+100")
         self.root.deiconify()
         self.root.update()
-        self.app.open_monitoring_protocol()
-        assistant = self.app.monitoring_protocol_dialog
-        self.addCleanup(assistant.close)
-        assistant.geometry("+10+10")
-        self.root.update()
+        assistant = self.root
         for kind, selection, expected in (
             ("showerror", "OK", "ok"),
             ("askyesno", "No", False),
@@ -941,11 +898,9 @@ class AppearanceTests(unittest.TestCase):
         self.root.attributes("-alpha", 0)
         self.root.deiconify()
         self.root.update()
-        self.app.open_monitoring_protocol()
-        assistant = self.app.monitoring_protocol_dialog
-        self.addCleanup(assistant.close)
-        assistant.show_guidance()
-        guidance = assistant.guidance_window
+        guidance = tk.Toplevel(self.root)
+        guidance.transient(self.root)
+        guidance.grab_set()
         defaults = []
 
         def dismiss():
@@ -1118,7 +1073,6 @@ class AppearanceTests(unittest.TestCase):
             lambda: (self.app.open_csv_import(), self.app.csv_import_dialog)[1],
             lambda: (self.app.open_report(), self.app.report_dialog)[1],
             lambda: (self.app.open_assessment(), self.app.assessment_dialog)[1],
-            lambda: (self.app.open_monitoring_protocol(), self.app.monitoring_protocol_dialog)[1],
             lambda: MedicationDialog(self.app.medication_register),
         )
         for create in factories:

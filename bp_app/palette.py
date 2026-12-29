@@ -1,0 +1,10 @@
+"""Shared colours for the approved application appearance."""
+
+APPROVED_BACKGROUND = "#dfe7f5"
+APPROVED_SURFACE = "#e9eef8"
+APPROVED_TEXT = "#071850"
+APPROVED_BLUE = "#0065e8"
+APPROVED_BORDER = "#b9c9e6"
+APPROVED_HOVER = "#d4e4fa"
+APPROVED_SELECTED = "#b8d2f6"
+APPROVED_MUTED = "#40577c"

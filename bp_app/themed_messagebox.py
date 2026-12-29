@@ -54,11 +54,7 @@ def _show(title, message, *, parent, buttons, default, dismissed, severity):
     apply_popup_appearance(window)
     root.update_idletasks()
     window.update_idletasks()
-    assistant = next((
-        child for child in root.winfo_children()
-        if getattr(child, "_prompted_bp_assistant", False) and child.winfo_viewable()
-    ), None)
-    anchor = assistant if assistant is not None else parent.winfo_toplevel()
+    anchor = parent.winfo_toplevel()
     if anchor.winfo_viewable():
         x = round(anchor.winfo_rootx() + (anchor.winfo_width() - window.winfo_reqwidth()) / 2)
         y = round(anchor.winfo_rooty() + (anchor.winfo_height() - window.winfo_reqheight()) / 2)

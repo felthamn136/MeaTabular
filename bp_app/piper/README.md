@@ -1,8 +1,8 @@
-# Piper text-to-speech (optional)
+# Piper text-to-speech
 
-Mea Tabula can read the Prompted BP Assistant guidance with
+The Prompted BP Assistant reads its guidance with
 [Piper](https://github.com/rhasspy/piper), an offline neural text-to-speech
-engine, as an alternative to the Windows voices. Piper and its voice models are
+engine, using the `en_GB-cori-high` voice. Piper and its voice model are
 not distributed with this repository; everything in this folder except this
 README is ignored by git.
 
@@ -11,13 +11,14 @@ README is ignored by git.
 1. Download the Windows release archive (`piper_windows_amd64.zip`) from the
    Piper releases page and extract it here so that `bp_app/piper/piper.exe` and
    `bp_app/piper/espeak-ng-data/` exist.
-2. Download one or more voices from the Piper voices collection. Each voice is
+2. Download `en_GB-cori-high` from the Piper voices collection. Each voice is
    two files that must sit together, for example
    `en_GB-cori-high.onnx` and `en_GB-cori-high.onnx.json`. Place them in
    this folder (a `voices/` sub-folder is fine) and keep the voice's
    `MODEL_CARD` alongside them as a licence record.
-3. Build as usual. `MeaTabularBP.spec` copies this folder (except this README)
-   into the application, and the installer includes it.
+3. Build as usual. `MeaTabularBP.spec` checks and copies the runtime and voice
+   into the application and adds the Microsoft runtime DLLs supplied with
+   PySide6 beside `piper.exe`. The installer includes them.
 
 ## Licences
 
@@ -48,5 +49,5 @@ the same files in either of these locations:
 - `%LOCALAPPDATA%\MeaTabularBP\piper` (or `MeaTabularBP-Beta\piper` for the beta)
 - the `piper` folder next to `MeaTabularBP.exe` in the installation folder
 
-Piper voices appear in the Prompted BP Assistant voice list with the suffix
-"Piper". Check the licence of each voice model before distributing it.
+The assistant requires the `en_GB-cori-high` model and its matching JSON file.
+Check the licence of each voice model before distributing it.

@@ -44,10 +44,6 @@ def render_page(number, lines, size):
     heading = ParagraphStyle(
         "guide-heading", parent=body, fontName="Helvetica-Bold", fontSize=16, leading=19, spaceAfter=7,
     )
-    subtitle = ParagraphStyle(
-        "guide-subtitle", parent=body, fontName="Helvetica-Bold",
-        textColor=colors.HexColor("#0096a6"), spaceAfter=12,
-    )
     subheading = ParagraphStyle(
         "guide-subheading", parent=body, fontName="Helvetica-Bold", fontSize=10.4,
         leading=13, spaceBefore=4, spaceAfter=3, keepWithNext=True,
@@ -64,7 +60,6 @@ def render_page(number, lines, size):
         if line.startswith("## "):
             flush()
             story.append(Paragraph(escape(line[3:]), heading))
-            story.append(Paragraph("Updated working draft | Current application build", subtitle))
         elif line.startswith("### "):
             flush()
             story.append(Paragraph(escape(line[4:]), subheading))
@@ -129,9 +124,13 @@ def remove_old_guide_labels(document):
         raise ValueError("The original guide contents note has an unexpected layout.")
     for rect in note:
         page.add_redact_annot(rect, fill=(1, 1, 1))
+    for rect in page.search_for("Sections 1-4 retained from the reference draft | Sections 5-15 updated"):
+        page.add_redact_annot(rect, fill=(1, 1, 1))
     page.apply_redactions(images=0, graphics=0)
 
     for page in document:
+        for rect in page.search_for("Updated working draft | Current application build"):
+            page.add_redact_annot(rect, fill=(1, 1, 1))
         for label in ("ACCEPTED WORKING DRAFT", "UPDATED WORKING DRAFT"):
             matches = [rect for rect in page.search_for("| " + label) if rect.y0 > page.rect.height - 60]
             if len(matches) > 1:

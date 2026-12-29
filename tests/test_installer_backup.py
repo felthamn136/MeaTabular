@@ -5,8 +5,8 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from bp_app.paths import verify_database
-from bp_app.schema import mark_database_required
+from bp_app.paths import prepare_packaged_database, verify_database, verify_empty_database
+from bp_app.schema import initialize_database, mark_database_required, validate_current_database
 from bp_app.storage import archive_readings, load_archive
 from tools.installer_backup import backup_before_install, main
 
@@ -133,3 +133,67 @@ class InstallerBackupTests(unittest.TestCase):
             self.home / "MeaTabula-Beta",
             self.home / "MeaTabularBP-Beta" / "readings",
         )
+
+
+class PackagedDatabaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.home = Path(self.temporary.name)
+        self.data_root = self.home / "local" / "readings"
+        self.primary = self.home / "SQLite_UserDate" / "readings.sqlite3"
+        self.template = self.home / "template.sqlite3"
+        initialize_database(self.template)
+
+    def test_fresh_install_copies_empty_current_template(self):
+        result = prepare_packaged_database(self.home, self.data_root, self.template)
+        self.assertEqual(result, self.primary)
+        validate_current_database(result)
+        verify_empty_database(result)
+        archive_readings(result, [("2026-01-01 10:00:00", 120, 80, 70, 0, 0)])
+        self.assertEqual(len(load_archive(result)), 1)
+        verify_empty_database(self.template)
+
+    def test_existing_database_is_preserved_even_if_template_is_missing(self):
+        archive_readings(self.primary, [("2026-01-01 10:00:00", 120, 80, 70, 0, 0)])
+        before = load_archive(self.primary)
+        self.template.unlink()
+        self.assertEqual(prepare_packaged_database(self.home, self.data_root, self.template), self.primary)
+        self.assertEqual(load_archive(self.primary), before)
+
+    def test_legacy_database_is_relocated_instead_of_replaced(self):
+        legacy = self.data_root / "readings.sqlite3"
+        archive_readings(legacy, [("2026-01-01 10:00:00", 120, 80, 70, 0, 0)])
+        before = load_archive(legacy)
+        self.assertEqual(prepare_packaged_database(self.home, self.data_root, self.template), self.primary)
+        self.assertEqual(load_archive(self.primary), before)
+        self.assertEqual(load_archive(legacy), before)
+
+    def test_required_missing_database_is_not_replaced(self):
+        initialize_database(self.primary)
+        mark_database_required(self.primary, self.data_root)
+        self.primary.unlink()
+        with self.assertRaises(FileNotFoundError):
+            prepare_packaged_database(self.home, self.data_root, self.template)
+        self.assertFalse(self.primary.exists())
+
+    def test_nonempty_template_is_rejected_without_creating_database(self):
+        archive_readings(self.template, [("2026-01-01 10:00:00", 120, 80, 70, 0, 0)])
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "template is not empty"):
+            prepare_packaged_database(self.home, self.data_root, self.template)
+        self.assertFalse(self.primary.exists())
+
+    def test_template_with_other_user_data_is_rejected(self):
+        with closing(sqlite3.connect(self.template)) as connection, connection:
+            connection.execute(
+                "INSERT INTO sessions (session_date, period) VALUES ('2026-01-01', 'morning')"
+            )
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "template is not empty: sessions"):
+            prepare_packaged_database(self.home, self.data_root, self.template)
+        self.assertFalse(self.primary.exists())
+
+    def test_missing_template_does_not_create_database(self):
+        self.template.unlink()
+        with self.assertRaises(sqlite3.Error):
+            prepare_packaged_database(self.home, self.data_root, self.template)
+        self.assertFalse(self.primary.exists())

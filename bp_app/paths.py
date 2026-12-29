@@ -85,6 +85,30 @@ def create_user_backup(source, destination):
         raise
 
 
+def verify_empty_database(path):
+    validate_current_database(path)
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
+        verify_database(connection)
+        tables = [
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        ]
+        for table in tables:
+            quoted = table.replace('"', '""')
+            if connection.execute(f'SELECT 1 FROM "{quoted}" LIMIT 1').fetchone():
+                raise sqlite3.DatabaseError(f"The packaged database template is not empty: {table}")
+
+
+def prepare_packaged_database(home, legacy_folder, template):
+    destination = prepare_database_path(home, legacy_folder)
+    if not database_available(destination):
+        verify_empty_database(template)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copy_database(template, destination)
+    return destination
+
+
 def prepare_database_path(home, legacy_folder):
     folder = home / "SQLite_UserDate"
     destination = folder / "readings.sqlite3"

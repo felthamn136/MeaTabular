@@ -52,6 +52,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "*.sqlite*,*.db,*.db-*,*.db3,*.db3-*,*.s3db,*.s3db-*,*.csv,ubpm.json,device.json,appearance.json,.primary-database-required"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\_internal\bp_app\assets\empty-readings.sqlite3"; DestDir: "{app}\_internal\bp_app\assets"; Flags: ignoreversion
 Source: "{#BackupTool}"; Flags: dontcopy
 
 [Icons]
