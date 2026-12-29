@@ -20,7 +20,7 @@ class MeasurementStatistics(ttk.Frame):
         self.count_text = tk.StringVar(master=self, value="Measurements included: unavailable")
         self.values = {}
 
-        summary = ttk.Frame(self, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        summary = ttk.Frame(self, padding=(8, 6), style="ApprovedCard.TFrame")
         summary.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         summary_row = WrappingFrame(summary, style="DashboardCard.TFrame", gap=8)
         summary_row.pack(fill="x")
@@ -38,7 +38,7 @@ class MeasurementStatistics(ttk.Frame):
         summaries.grid(row=1, column=0, sticky="ew", pady=(0, 6))
         for column, group in enumerate(("Averages", "Minimums", "Maximums")):
             summaries.columnconfigure(column, weight=1, uniform="statistics")
-            frame = ttk.Frame(summaries, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+            frame = ttk.Frame(summaries, padding=(8, 6), style="ApprovedCard.TFrame")
             frame.grid(row=0, column=column, sticky="nsew", padx=(0, 6) if column < 2 else 0)
             ttk.Label(frame, text=group.upper(), style="DashboardMuted.TLabel").grid(
                 row=0, column=0, columnspan=3, sticky="w", pady=(0, 5),
@@ -63,7 +63,7 @@ class MeasurementStatistics(ttk.Frame):
         body.rowconfigure(0, weight=1)
         body.columnconfigure(0, weight=3, uniform="snapshot")
         body.columnconfigure(1, weight=2, uniform="snapshot")
-        chart_card = ttk.Frame(body, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        chart_card = ttk.Frame(body, padding=(8, 6), style="ApprovedCard.TFrame")
         chart_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         ttk.Label(chart_card, text="BLOOD PRESSURE SNAPSHOT", style="DashboardMuted.TLabel").pack(anchor="w")
         self.chart = StatisticsChart(chart_card)
@@ -71,7 +71,7 @@ class MeasurementStatistics(ttk.Frame):
 
         details = ttk.Frame(body, style="Dashboard.TFrame")
         details.grid(row=0, column=1, sticky="nsew")
-        readings_card = ttk.Frame(details, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        readings_card = ttk.Frame(details, padding=(8, 6), style="ApprovedCard.TFrame")
         readings_card.pack(fill="x", pady=(0, 6))
         self.snapshot_text = tk.StringVar(master=self, value="Latest readings in the selected period")
         ttk.Label(readings_card, textvariable=self.snapshot_text, style="DashboardMuted.TLabel").pack(anchor="w")
@@ -88,7 +88,7 @@ class MeasurementStatistics(ttk.Frame):
         self.readings_table.tag_configure("latest", background="#dceffa", foreground="#17365b")
         self.readings_table.pack(fill="x", pady=(4, 0))
 
-        key = ttk.Frame(details, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        key = ttk.Frame(details, padding=(8, 6), style="ApprovedCard.TFrame")
         key.pack(fill="x", pady=(0, 6))
         ttk.Label(key, text="KEY", style="DashboardMuted.TLabel").pack(anchor="w")
         ttk.Label(key, text="Numbers/arrows: oldest to latest; bold = latest",
@@ -103,7 +103,7 @@ class MeasurementStatistics(ttk.Frame):
             ttk.Label(item, text=label, style="DashboardCard.TLabel").pack(side="left")
             key_items.add(item)
 
-        note = ttk.Frame(details, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        note = ttk.Frame(details, padding=(8, 6), style="ApprovedCard.TFrame")
         note.pack(fill="x")
         ttk.Label(note, text="NOTE", style="DashboardMuted.TLabel").pack(anchor="w")
         self.range_note = tk.StringVar(master=self)

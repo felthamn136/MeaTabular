@@ -22,13 +22,13 @@ Statistics: Review descriptive figures for the History date range.
 
 Medication Register: Maintain patient-entered medication information and events.
 
-Settings: Save personal details, GP details, agreed values and appearance.
+Settings: Save personal details, GP details, agreed values and chart accessibility.
 
 Device Setup: Choose a monitor, transfer readings and configure Bluetooth session assignment.
 
 About: View the application version, purpose, development credit and acknowledgements of the open-source components used.
 
-Select the question-mark Help button to open this guide.
+Alternating row colours make the History, Sessions and Medication Register tables easier to follow. Select the question-mark Help button to open this guide.
 
 ### 5.3 First-time setup
 
@@ -40,7 +40,7 @@ Settings also offers age-based NICE treatment-monitoring guidance for adults. En
 
 3. If using a monitor, configure and, if needed, pair it in Device Setup as described in Section 7.
 
-4. Choose Dark mode and Chart accessibility in Settings if preferred. These settings are independent and are restored when the app reopens.
+4. Choose Chart accessibility in Settings if preferred. The selection is restored when the app reopens.
 
 To add readings, use a configured monitor, Manual Entry or Import CSV. Then review Measurement History and keep an appropriately protected backup. These methods do not replace the measuring technique recommended by your clinician.
 
@@ -54,7 +54,7 @@ Personal records are stored locally in a SQLite database. The packaged beta uses
 
 ### 6.1 The main view
 
-The Dashboard opens with the last seven calendar days and daily averages. Chart accessibility defaults to Normal Vision until changed in Settings. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and agreed values without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
+The Dashboard opens with the last seven calendar days and daily averages. Chart accessibility defaults to Normal Vision until changed in Settings. The Dashboard's Normal Vision chart uses red for systolic, blue for diastolic and green for pulse; PDF reports retain their existing Normal Vision colours. It shows one combined blood pressure and pulse chart, a summary and shortcuts to common tasks. Refresh reloads saved readings and agreed values without changing the applied chart settings. Measurement Statistics opens the Statistics tab.
 
 The left axis shows blood pressure in mmHg: each vertical pair joins a systolic and diastolic marker. The dashed pulse line uses the right-hand bpm axis. The axes adjust to the displayed values; separate reference lines mark the agreed systolic and diastolic values. To keep blood pressure markers visible, overlapping pulse markers may be shifted sideways, with a dotted connector showing their true position. In crowded areas an outline ring is used instead. Hover values remain unchanged.
 
@@ -92,7 +92,7 @@ Synchronise transfers readings from the configured monitor. Manual Entry and Imp
 
 ### 6.7 Appearance and calendars
 
-Settings offers light and dark application appearance; chart accessibility is controlled separately and also applies to report charts. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file pickers and message boxes use system appearance and positioning.
+The application uses a light appearance; chart accessibility is controlled separately in Settings and also applies to report charts. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file pickers use system appearance and positioning.
 
 Help pages fit the window and resize with it. Select Larger page to zoom in, then use the mouse wheel to move vertically and Shift+mouse wheel to move horizontally. Focus the page to use the arrow keys or Page Up and Page Down.
 

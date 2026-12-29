@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from .appearance import apply_popup_appearance
+from .appearance import APPROVED_BACKGROUND, APPROVED_SURFACE, APPROVED_TEXT, apply_popup_appearance
 
 
 def _show(title, message, *, parent, buttons, default, dismissed, severity):
@@ -19,10 +19,10 @@ def _show(title, message, *, parent, buttons, default, dismissed, severity):
 
     if getattr(root, "_appearance_controller", None) is None:
         style = ttk.Style(root)
-        style.configure("Popup.TFrame", background="#f3f6fa")
-        style.configure("Popup.TLabel", background="#f3f6fa", foreground="#203550")
-        style.configure("Popup.TButton", background="#ffffff", foreground="#203550")
-        window.configure(background="#f3f6fa")
+        style.configure("Popup.TFrame", background=APPROVED_BACKGROUND)
+        style.configure("Popup.TLabel", background=APPROVED_BACKGROUND, foreground=APPROVED_TEXT)
+        style.configure("Popup.TButton", background=APPROVED_SURFACE, foreground=APPROVED_TEXT)
+        window.configure(background=APPROVED_BACKGROUND)
 
     content = ttk.Frame(window, padding=18, style="Popup.TFrame")
     content.pack(fill="both", expand=True)

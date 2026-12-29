@@ -8,6 +8,7 @@ from tkinter import filedialog, ttk
 
 from . import themed_messagebox as messagebox
 
+from .appearance import APPROVED_BACKGROUND
 from .dashboard import CHART_PALETTES, WrappingFrame
 from .gp_details_view import GPDetailsEditor
 from .personal_details_view import PersonalDetailsEditor
@@ -35,7 +36,7 @@ def age_reference(age_text):
 
 
 class Settings(ttk.Frame):
-    def __init__(self, parent, database, dark_mode, change_appearance, brand_image, *,
+    def __init__(self, parent, database, brand_image, *,
                  accessibility_choice, accessibility_status, change_accessibility):
         super().__init__(parent, padding=8, style="Dashboard.TFrame")
         self.database = database
@@ -44,7 +45,7 @@ class Settings(ttk.Frame):
         self.status = tk.StringVar(master=self, value="Open Settings to load agreed values.")
         self.legacy_status = tk.StringVar(master=self)
 
-        self.canvas = tk.Canvas(self, highlightthickness=0, background="#f3f6fa")
+        self.canvas = tk.Canvas(self, highlightthickness=0, background=APPROVED_BACKGROUND)
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
@@ -54,16 +55,10 @@ class Settings(ttk.Frame):
         self.canvas.bind("<Configure>", lambda event: self.canvas.itemconfigure(window, width=event.width))
         content.bind("<Configure>", lambda _event: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
 
-        appearance = ttk.Frame(content, padding=8, style="DashboardCard.TFrame")
+        appearance = ttk.Frame(content, padding=8, style="ApprovedCard.TFrame")
         appearance.pack(fill="x", pady=(0, 8))
-        self.dark_mode = tk.BooleanVar(master=self, value=dark_mode)
         appearance_controls = WrappingFrame(appearance, style="DashboardCard.TFrame", gap=12)
         appearance_controls.pack(fill="x")
-        self.dark_mode_button = ttk.Checkbutton(
-            appearance_controls, text="Dark mode", variable=self.dark_mode,
-            command=lambda: change_appearance(self.dark_mode), style="DashboardCard.TCheckbutton",
-        )
-        appearance_controls.add(self.dark_mode_button)
         accessibility_group = ttk.Frame(appearance_controls, style="DashboardCard.TFrame")
         ttk.Label(accessibility_group, text="Chart accessibility", style="DashboardMuted.TLabel").pack(
             side="left", padx=(0, 5)

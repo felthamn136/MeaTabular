@@ -59,6 +59,8 @@ readings. Choose **Custom** to show the date fields, enter both dates in
 then select **Apply**. Both dates are inclusive, and custom ranges can include
 future-dated readings. The active range stays unchanged until you apply a
 valid selection. Use the scrollbars to browse the readings.
+Alternating row colours also make the tables on Measurement History,
+Measurement Sessions and Medication Register easier to follow.
 
 To remove a reading, select it and choose **Delete selected reading**. Check
 the measurement and session impact before confirming. Its saved note is kept
@@ -111,13 +113,15 @@ bridge gaps without readings.
 When a pulse marker would overlap a blood pressure marker, it is shifted
 sideways with a dotted connector showing its true position. If the nearby
 chart is too crowded, an outline ring is used instead. Hover details and
-recorded readings remain unchanged. The same presentation is used in the
+recorded readings remain unchanged. The same overlap handling is used in the
 combined charts in both PDF reports.
 
 Use **Chart accessibility** in Settings to choose Normal Vision, Protanopia,
 Deuteranopia or Tritanopia chart colours. The choice is saved in
 `chart_accessibility.json` beside the readings database and restored when the
-app reopens. The colour-blind options also distinguish diastolic
+app reopens. On the Dashboard, Normal Vision uses red for systolic, blue for
+diastolic and green for pulse, with square diastolic markers. PDF reports keep
+their existing Normal Vision colours. The colour-blind options also distinguish diastolic
 readings with square markers. Each uses three colours from
 [LabCanvas's three-group palette guidance](https://www.labcanvas.com/tools/palettes/for/3-groups):
 Protanopia uses its Okabe-Ito recommendation for thin lines on white,
@@ -180,12 +184,6 @@ measurements in one transaction. Duplicate or conflicting timestamps are
 skipped without changing existing readings or notes, including if another
 window changes the database after preview. Only mapped columns are imported.
 Imported measurements appear in history, charts, statistics and GP reports.
-
-Use **Dark mode** in Settings to switch application controls and in-app
-dialogs between dark and light. The preference is saved in `appearance.json`
-beside the readings database. Charts retain the selected accessibility colours
-and PDF reports are unchanged. Native operating-system dialogs use the system
-appearance.
 
 In **Settings**, scroll down to reach all sections when the window is smaller.
 At narrow widths, agreed values appear above GP details.

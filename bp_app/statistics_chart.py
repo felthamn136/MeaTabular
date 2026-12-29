@@ -2,6 +2,7 @@
 
 import tkinter as tk
 
+from .appearance import APPROVED_SURFACE
 from .chart_data import value_axis_ticks
 
 
@@ -144,7 +145,7 @@ class StatisticsChartRenderer:
 
 class StatisticsChart(tk.Canvas, StatisticsChartRenderer):
     def __init__(self, parent):
-        super().__init__(parent, background="white", highlightthickness=0, width=1, height=1)
+        super().__init__(parent, background=APPROVED_SURFACE, highlightthickness=0, width=1, height=1)
         self._preserve_appearance = True
         self.readings = ()
         self.axes = None

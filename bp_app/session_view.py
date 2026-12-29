@@ -7,6 +7,7 @@ from tkinter import ttk
 
 from . import themed_messagebox as messagebox
 
+from .appearance import alternating_row_tags, configure_alternating_rows
 from .dashboard import WrappingFrame, round_chart_value
 from .date_picker import format_custom_date
 from .sessions import (
@@ -53,7 +54,7 @@ class MeasurementSessions(ttk.Frame):
         self.selection_text = tk.StringVar(master=self, value="No session selected.")
         self.status = tk.StringVar(master=self, value="Open Measurement Sessions to load sessions.")
 
-        options = ttk.Frame(self, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        options = ttk.Frame(self, padding=(8, 6), style="ApprovedCard.TFrame")
         options.grid(row=0, column=0, sticky="ew", pady=(0, 6))
         guidance = ttk.Label(
             options, text="Patient-selected sessions: review automatic assignments or manually assign readings. "
@@ -86,7 +87,7 @@ class MeasurementSessions(ttk.Frame):
         )
         controls.add(self.start_button)
 
-        session_frame = ttk.Frame(self, padding=(8, 5), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        session_frame = ttk.Frame(self, padding=(8, 5), style="ApprovedCard.TFrame")
         session_frame.grid(row=1, column=0, sticky="nsew")
         session_frame.rowconfigure(1, weight=1)
         session_frame.columnconfigure(0, weight=1)
@@ -111,7 +112,7 @@ class MeasurementSessions(ttk.Frame):
         selection.grid(row=2, column=0, sticky="ew", pady=(3, 0))
         session_frame.bind("<Configure>", lambda event: selection.configure(wraplength=max(1, event.width - 18)))
 
-        assignment_frame = ttk.Frame(self, padding=(8, 5), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        assignment_frame = ttk.Frame(self, padding=(8, 5), style="ApprovedCard.TFrame")
         assignment_frame.grid(row=2, column=0, sticky="nsew", pady=(6, 0))
         assignment_frame.rowconfigure(1, weight=1)
         assignment_frame.columnconfigure(0, weight=1)
@@ -136,7 +137,7 @@ class MeasurementSessions(ttk.Frame):
         ):
             actions.add(button)
 
-        summary_frame = ttk.Frame(self, padding=(8, 5), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        summary_frame = ttk.Frame(self, padding=(8, 5), style="ApprovedCard.TFrame")
         summary_frame.grid(row=3, column=0, sticky="nsew", pady=(6, 0))
         summary_frame.rowconfigure(1, weight=1)
         summary_frame.columnconfigure(0, weight=1)
@@ -169,6 +170,7 @@ class MeasurementSessions(ttk.Frame):
             container, columns=[column[0] for column in columns], show="headings", selectmode=selectmode, height=3,
             style="History.Treeview",
         )
+        configure_alternating_rows(table)
         for key, heading, width in columns:
             table.heading(key, text=heading)
             table.column(key, width=width, minwidth=width, anchor="center")
@@ -208,13 +210,16 @@ class MeasurementSessions(ttk.Frame):
             table.delete(*table.get_children())
         self.sessions = {session.session_id: session for session in sessions}
         self.readings = {reading.reading_id: reading for reading in readings}
-        for session, values in session_rows:
-            self.sessions_table.insert("", "end", iid=str(session.session_id), values=values)
+        for index, (session, values) in enumerate(session_rows):
+            tags = alternating_row_tags(index)
+            self.sessions_table.insert("", "end", iid=str(session.session_id), values=values, tags=tags)
             self.summary_table.insert("", "end", iid=str(session.session_id), values=(
                 *values[:4], session.reading_count, session_result(session)
-            ))
-        for reading, values in reading_rows:
-            self.readings_table.insert("", "end", iid=str(reading.reading_id), values=values)
+            ), tags=tags)
+        for index, (reading, values) in enumerate(reading_rows):
+            self.readings_table.insert(
+                "", "end", iid=str(reading.reading_id), values=values, tags=alternating_row_tags(index),
+            )
         self.sessions_table.selection_set([item for item in selected_sessions if self.sessions_table.exists(item)])
         self.readings_table.selection_set([item for item in selected_readings if self.readings_table.exists(item)])
         self.loaded = True

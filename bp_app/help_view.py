@@ -11,7 +11,7 @@ from tkinter import messagebox, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from .appearance import DARK_DISABLED, DARK_TEXT, apply_current_appearance
+from .appearance import APPROVED_BACKGROUND, APPROVED_BLUE
 from .help_print import choose_print_pages, print_pages, release_printer
 
 
@@ -58,7 +58,6 @@ class HelpWindow(tk.Toplevel):
         self.view = HelpView(self)
         self.view.pack(fill="both", expand=True)
         self.protocol("WM_DELETE_WINDOW", self.close)
-        apply_current_appearance(self)
         self.view.open()
         if self.view.page_image is not None:
             self.initial_size_binding = self.view.canvas.bind("<Configure>", self.fit_initial_page, add="+")
@@ -180,7 +179,7 @@ class HelpView(ttk.Frame):
 
         content = ttk.Frame(self)
         content.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(content, highlightthickness=0, background="#e5e9ec", takefocus=True)
+        self.canvas = tk.Canvas(content, highlightthickness=0, background=APPROVED_BACKGROUND, takefocus=True)
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Button-1>", lambda _event: self.canvas.focus_set())
         self.canvas.bind("<MouseWheel>", self.scroll)
@@ -211,9 +210,7 @@ class HelpView(ttk.Frame):
 
     def refresh_icons(self):
         self.icon_job = None
-        appearance = getattr(self._root(), "_appearance_controller", None)
-        dark = appearance is not None and appearance.dark
-        normal, disabled = (DARK_TEXT, DARK_DISABLED) if dark else ("#315d8a", "#999999")
+        normal, disabled = APPROVED_BLUE, "#999999"
         for name, button in self.icon_buttons.items():
             images = (help_icon(self, name, normal), help_icon(self, name, disabled))
             button.configure(image=(images[0], "disabled", images[1]))
@@ -473,7 +470,6 @@ class PrintPreviewDialog(tk.Toplevel):
 
         self.view = HelpView(self, owner.guide_path, allow_print=False)
         self.view.pack(fill="both", expand=True)
-        apply_current_appearance(self)
         self.view.open()
         if self.view.manifest is not None:
             self.view.show_page(owner.page_number)

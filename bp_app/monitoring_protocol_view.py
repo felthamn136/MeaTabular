@@ -12,8 +12,9 @@ import winsound
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from .appearance import apply_current_appearance
 from .piper_tts import discover_piper_voices, piper_speech_script
+
+
 BREATHING_STAGES = (
     ("Settle into position",
      "Sit back with your spine supported, feet flat and legs uncrossed. Rest your cuffed arm on the table "
@@ -270,7 +271,6 @@ class MonitoringProtocolDialog(tk.Toplevel):
             self.breathing_description.configure(wraplength=max(1, event.width - 30)),
         ), add="+")
         self.protocol("WM_DELETE_WINDOW", self.close)
-        apply_current_appearance(self)
         self.geometry(f"{min(1000, self.winfo_screenwidth() - 40)}x{self.winfo_screenheight() - 100}")
         self.breathing_title.set(BREATHING_STAGES[2][0])
         self.breathing_text.set(BREATHING_STAGES[2][1])

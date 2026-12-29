@@ -10,7 +10,7 @@ SQLite. Development and Bluetooth testing are on Windows.
 - Transfer monitor readings, import CSV files or enter measurements manually.
   Existing readings are never overwritten; conflicting timestamps are reported.
 - Review measurement history, notes, charts and descriptive statistics, with
-  optional accessibility and dark-mode settings.
+  optional chart accessibility settings.
 - Assign readings to morning or evening sessions, optionally group new Bluetooth
   readings using wake-based tracking days, and review sessions or a home
   monitoring assessment.
@@ -23,6 +23,13 @@ Device indicators and assessments are not diagnoses, and medication records
 are patient-reported. Check readings and reports and consult a clinician when
 needed. See the [detailed guide](<docs/BP Test Display.md>) for instructions,
 limitations and interpretation.
+
+## Approved design reference
+
+The [dashboard design review](<Dashboard Design Review.cmd>) is the approved
+visual style and layout reference for the application. It runs separately with
+temporary sample data and does not synchronise with a monitor. Its colours and
+control styling are used throughout the application.
 
 ## Start the app
 
@@ -82,10 +89,12 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.7`, not a released version. This beta adds optional offline Piper
-voices to the Prompted BP Assistant, bundles the public-domain `en_GB-cori-high`
-voice in the installer, and credits third-party components on the About tab and
-in the guide. Earlier betas corrected the name of the Prompted BP Assistant,
+`0.2.0-beta.8`, not a released version. This beta applies the approved light
+style throughout the application and adds alternating row colours to the
+history, sessions and medication tables. Earlier betas added optional offline
+Piper voices to the Prompted BP Assistant, bundled the public-domain
+`en_GB-cori-high` voice in the installer, credited third-party components,
+corrected the name of the Prompted BP Assistant,
 added daily and AM/PM average charts to the Home Monitoring Assessment report
 and updated charts, report options, accessibility and the offline guide.
 The minimum main-window client size is

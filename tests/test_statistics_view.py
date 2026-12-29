@@ -298,7 +298,7 @@ class StatisticsTests(unittest.TestCase):
         timestamps = [table.item(item, "values")[1] for item in table.get_children()]
         self.assertEqual(timestamps, ["01/01/26 09:00:01", "01/01/26 09:00:59"])
 
-    def test_snapshot_and_details_fit_in_both_themes(self):
+    def test_snapshot_and_details_fit_in_light_theme(self):
         archive_readings(self.database, [
             ("2026-12-20 09:00:00", 152, 94, 74, 0, 0),
             ("2026-12-22 09:00:00", 143, 88, 72, 0, 0),
@@ -310,33 +310,30 @@ class StatisticsTests(unittest.TestCase):
         app.tabs.select(app.statistics)
         view = app.statistics
         view.period_text.set("Selected period: 01/01/2026 - 31/12/2026")
-        for dark in (False, True):
-            if app.settings.dark_mode.get() != dark:
-                app.settings.dark_mode_button.invoke()
-            for geometry in ("1280x720", "1024x680"):
-                with self.subTest(dark=dark, geometry=geometry):
-                    self.root.geometry(geometry)
-                    self.root.update()
-                    self.assertGreaterEqual(view.chart.winfo_width(), 150)
-                    self.assertGreaterEqual(view.chart.winfo_height(), 180)
-                    self.assertEqual(len(view.chart.find_withtag("point")), 4)
-                    widgets = [view]
-                    for widget in widgets:
-                        widgets.extend(widget.winfo_children())
-                    for widget in widgets:
-                        if not widget.winfo_ismapped():
-                            continue
-                        if widget.winfo_class() in ("TLabel", "Label"):
-                            self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), str(widget))
-                        self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight(), str(widget))
-                        self.assertLessEqual(widget.winfo_rootx() + widget.winfo_width(),
-                                             view.winfo_rootx() + view.winfo_width(), str(widget))
-                        self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(),
-                                             view.winfo_rooty() + view.winfo_height(), str(widget))
-                    table = view.readings_table
-                    for column in table["columns"]:
-                        texts = [table.heading(column, "text")]
-                        texts.extend(table.set(item, column) for item in table.get_children())
-                        for text in texts:
-                            width = self.root.tk.call("font", "measure", "TkDefaultFont", text)
-                            self.assertGreaterEqual(table.column(column, "width"), int(width) + 4)
+        for geometry in ("1280x720", "1024x680"):
+            with self.subTest(geometry=geometry):
+                self.root.geometry(geometry)
+                self.root.update()
+                self.assertGreaterEqual(view.chart.winfo_width(), 150)
+                self.assertGreaterEqual(view.chart.winfo_height(), 180)
+                self.assertEqual(len(view.chart.find_withtag("point")), 4)
+                widgets = [view]
+                for widget in widgets:
+                    widgets.extend(widget.winfo_children())
+                for widget in widgets:
+                    if not widget.winfo_ismapped():
+                        continue
+                    if widget.winfo_class() in ("TLabel", "Label"):
+                        self.assertGreaterEqual(widget.winfo_width(), widget.winfo_reqwidth(), str(widget))
+                    self.assertGreaterEqual(widget.winfo_height(), widget.winfo_reqheight(), str(widget))
+                    self.assertLessEqual(widget.winfo_rootx() + widget.winfo_width(),
+                                         view.winfo_rootx() + view.winfo_width(), str(widget))
+                    self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(),
+                                         view.winfo_rooty() + view.winfo_height(), str(widget))
+                table = view.readings_table
+                for column in table["columns"]:
+                    texts = [table.heading(column, "text")]
+                    texts.extend(table.set(item, column) for item in table.get_children())
+                    for text in texts:
+                        width = self.root.tk.call("font", "measure", "TkDefaultFont", text)
+                        self.assertGreaterEqual(table.column(column, "width"), int(width) + 4)

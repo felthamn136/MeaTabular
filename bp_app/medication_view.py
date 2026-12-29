@@ -7,6 +7,7 @@ from tkinter import ttk
 
 from . import themed_messagebox as messagebox
 
+from .appearance import alternating_row_tags, configure_alternating_rows
 from .dashboard import WrappingFrame
 from .date_picker import format_custom_date
 from .medications import (
@@ -195,7 +196,7 @@ class MedicationRegister(ttk.Frame):
         self.rowconfigure(0, weight=1, minsize=160)
         self.rowconfigure(1, weight=1, minsize=160)
 
-        register = ttk.Frame(self, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        register = ttk.Frame(self, padding=(8, 6), style="ApprovedCard.TFrame")
         register.grid(row=0, column=0, sticky="nsew", pady=(0, 8))
         register.columnconfigure(0, weight=1)
         register.rowconfigure(2, weight=1)
@@ -218,7 +219,7 @@ class MedicationRegister(ttk.Frame):
             ("name", "Medication", 180), ("strength", "Strength", 120), ("schedule", "Prescribed schedule", 210),
             ("start", "Start date", 110), ("end", "End date", 110), ("status", "Status", 90),
         ))
-        events = ttk.Frame(self, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        events = ttk.Frame(self, padding=(8, 6), style="ApprovedCard.TFrame")
         events.grid(row=1, column=0, sticky="nsew")
         events.columnconfigure(0, weight=1)
         events.rowconfigure(2, weight=1)
@@ -255,6 +256,7 @@ class MedicationRegister(ttk.Frame):
         frame.rowconfigure(0, weight=1)
         table = ttk.Treeview(frame, columns=[column[0] for column in columns], show="headings", selectmode="browse",
                              style="History.Treeview")
+        configure_alternating_rows(table)
         for key, heading, width in columns:
             table.heading(key, text=heading)
             table.column(key, width=width, minwidth=width, anchor="w")
@@ -289,8 +291,8 @@ class MedicationRegister(ttk.Frame):
         for table, rows in ((self.medication_table, medication_rows), (self.event_table, event_rows)):
             selected = table.selection()
             table.delete(*table.get_children())
-            for record_id, values in rows:
-                table.insert("", "end", iid=str(record_id), values=values)
+            for index, (record_id, values) in enumerate(rows):
+                table.insert("", "end", iid=str(record_id), values=values, tags=alternating_row_tags(index))
             table.selection_set([item for item in selected if table.exists(item)])
         self.medications = by_id
         self.events = {event.event_id: event for event in events}

@@ -11,6 +11,7 @@ from . import themed_messagebox as messagebox
 
 from PIL import Image, ImageTk
 
+from .appearance import APPROVED_SURFACE, APPROVED_TEXT
 from .chart_data import (
     build_chart_data, build_trend_points, chart_ticks, daily_average_data, date_axis_ticks, fit_axis_ticks,
     value_axis_ticks,
@@ -21,6 +22,7 @@ from .targets import validate_targets
 
 NORMAL_PALETTE = ("#db6a00", "#0072b2", "#009b73")
 DASHBOARD_NORMAL_PALETTE = ("#0053c6", "#df2525", "#6a2aca")
+APPROVED_DASHBOARD_PALETTE = ("#f51c16", "#0065e8", "#009b20")
 CHART_PALETTES = {
     "Normal Vision": NORMAL_PALETTE,
     "Protanopia": ("#D55E00", "#0072B2", "#000000"),
@@ -383,7 +385,7 @@ def target_reference_lines(targets, palette):
     )
 
 
-def _draw_pulse_markers(canvas, points, left, right, pulse_color):
+def _draw_pulse_markers(canvas, points, left, right, pulse_color, marker_background="white"):
     marker_spacing = 12
     pressure_cells = {}
     for _, x, systolic_y, diastolic_y, _, _, _ in points:
@@ -417,7 +419,7 @@ def _draw_pulse_markers(canvas, points, left, right, pulse_color):
                                    tags="pulse-offset-connector")
         marker = canvas.create_oval(
             pulse_x - radius, pulse_y - radius, pulse_x + radius, pulse_y + radius,
-            fill="" if radius > 4 else "white", outline=pulse_color, width=2, tags=("pulse-series", point_tag),
+            fill="" if radius > 4 else marker_background, outline=pulse_color, width=2, tags=("pulse-series", point_tag),
         )
         details[marker] = description
     return details
@@ -425,16 +427,17 @@ def _draw_pulse_markers(canvas, points, left, right, pulse_color):
 
 def draw_dashboard_chart(
     canvas, width, height, data, palette, distinguish=False, dyslexia=False,
-    targets=None, empty_message="No readings in this range", *, session_averages=False,
+    targets=None, empty_message="No readings in this range", *, session_averages=False, approved_style=False,
 ):
     """Draw the dashboard's combined pressure and pulse chart."""
-    canvas.configure(background=DYSLEXIA_BACKGROUND if dyslexia else "white")
+    background = DYSLEXIA_BACKGROUND if dyslexia else APPROVED_SURFACE if approved_style else "white"
+    canvas.configure(background=background)
     canvas.delete("all")
     if width < 300 or height < 200:
         return {}
     if targets is not None:
         validate_targets(targets)
-    text_color = DYSLEXIA_TEXT if dyslexia else "#333333"
+    text_color = DYSLEXIA_TEXT if dyslexia else APPROVED_TEXT if approved_style else "#333333"
     grid_color = DYSLEXIA_GRID if dyslexia else "#dce4ec"
     systolic_color, diastolic_color, pulse_color = palette
     dot_pressure = data.pressure if data.daily_averages else data.raw
@@ -490,7 +493,8 @@ def draw_dashboard_chart(
         whole = math.floor(value)
         return bottom - (whole - low + (value - whole)) * (bottom - top) / (high - low)
 
-    canvas.create_rectangle(left, top, right, bottom, fill="#fbfcfe" if not dyslexia else DYSLEXIA_BACKGROUND,
+    plot_background = background if dyslexia or approved_style else "#fbfcfe"
+    canvas.create_rectangle(left, top, right, bottom, fill=plot_background,
                             outline="", tags="plot-background")
     for value in pressure_ticks:
         y = y_position(value, pressure_ticks)
@@ -591,7 +595,7 @@ def draw_dashboard_chart(
                         f"{round_chart_value(pressure.diastolic)} mmHg\nBpm: {round_chart_value(pulse.bpm)}")
         points.append((pressure, x, systolic_y, diastolic_y, pulse_y, description, point_tag))
 
-    details = _draw_pulse_markers(canvas, points, left, right, pulse_color)
+    details = _draw_pulse_markers(canvas, points, left, right, pulse_color, background if approved_style else "white")
     for pressure, x, systolic_y, diastolic_y, _, description, point_tag in points:
         for name, y, color in (("systolic", systolic_y, systolic_color),
                                ("diastolic", diastolic_y, diastolic_color)):
@@ -616,7 +620,7 @@ class Dashboard(ttk.Frame):
         load_session_rows, open_sync, open_statistics, open_report, open_manual_entry, open_csv_import, open_assessment,
         open_monitoring_protocol,
     ):
-        super().__init__(parent, padding=8, style="Dashboard.TFrame")
+        super().__init__(parent, padding=8, style="Approved.TFrame")
         self.load_rows = load_rows
         self.load_session_rows = load_session_rows
         self.load_targets = load_targets
@@ -652,46 +656,48 @@ class Dashboard(ttk.Frame):
                 f"The dashboard graphic could not be displayed: {exc}",
                 parent=self.winfo_toplevel(),
             )
-        options = ttk.Frame(self, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        options = ttk.Frame(self, padding=(8, 6), style="ApprovedCard.TFrame")
         options.pack(fill="x")
-        filters = WrappingFrame(options, style="DashboardCard.TFrame")
+        filters = WrappingFrame(options, style="ApprovedContent.TFrame")
         filters.pack(fill="x")
 
-        period_group = ttk.Frame(filters, style="DashboardCard.TFrame")
-        ttk.Label(period_group, text="Period", style="DashboardMuted.TLabel").pack(side="left", padx=(0, 5))
-        self.period = ttk.Combobox(period_group, values=period_options, state="readonly", width=14)
+        period_group = ttk.Frame(filters, style="ApprovedContent.TFrame")
+        ttk.Label(period_group, text="Period", style="ApprovedCard.TLabel").pack(side="left", padx=(0, 5))
+        self.period = ttk.Combobox(period_group, values=period_options, state="readonly", width=14,
+                                   style="Approved.TCombobox")
         self.period.set(self.active_period)
         self.period.pack(side="left")
         self.period.bind("<<ComboboxSelected>>", self.change_period)
         filters.add(period_group)
 
-        display_group = ttk.Frame(filters, style="DashboardCard.TFrame")
-        ttk.Label(display_group, text="Display", style="DashboardMuted.TLabel").pack(side="left", padx=(0, 5))
-        self.chart_display = ttk.Combobox(display_group, values=tuple(CHART_DISPLAY_MODES), state="readonly", width=23)
+        display_group = ttk.Frame(filters, style="ApprovedContent.TFrame")
+        ttk.Label(display_group, text="Display", style="ApprovedCard.TLabel").pack(side="left", padx=(0, 5))
+        self.chart_display = ttk.Combobox(display_group, values=tuple(CHART_DISPLAY_MODES), state="readonly", width=23,
+                                         style="Approved.TCombobox")
         self.chart_display.set(self.active_display_mode)
         self.chart_display.pack(side="left")
         self.chart_display.bind("<<ComboboxSelected>>", self.change_display_mode)
         filters.add(display_group)
 
         self.daily_average_checkbox = ttk.Checkbutton(
-            filters, text="Daily averages", variable=self.show_daily_averages, style="DashboardCard.TCheckbutton",
+            filters, text="Daily averages", variable=self.show_daily_averages, style="ApprovedCard.TCheckbutton",
             command=self.change_daily_averages,
         )
         filters.add(self.daily_average_checkbox)
 
         self.target_checkbox = ttk.Checkbutton(
-            filters, text="Show reference lines", variable=self.show_target_lines, style="DashboardCard.TCheckbutton",
+            filters, text="Show reference lines", variable=self.show_target_lines, style="ApprovedCard.TCheckbutton",
             state="disabled", command=self.change_target_lines,
         )
         filters.add(self.target_checkbox)
 
-        self.custom_dates = WrappingFrame(options, style="DashboardCard.TFrame")
+        self.custom_dates = WrappingFrame(options, style="ApprovedContent.TFrame")
         self.from_date = tk.StringVar(master=self)
         self.to_date = tk.StringVar(master=self)
         self.date_controls = []
         for label, variable in (("From", self.from_date), ("To", self.to_date)):
-            group = ttk.Frame(self.custom_dates, style="DashboardCard.TFrame")
-            ttk.Label(group, text=f"{label} (DD/MM/YYYY):", style="DashboardMuted.TLabel").pack(side="left", padx=(0, 5))
+            group = ttk.Frame(self.custom_dates, style="ApprovedContent.TFrame")
+            ttk.Label(group, text=f"{label} (DD/MM/YYYY):", style="ApprovedCard.TLabel").pack(side="left", padx=(0, 5))
             entry = ttk.Entry(group, textvariable=variable, width=12, state="disabled")
             entry.pack(side="left", padx=(0, 5))
             button = ttk.Button(
@@ -705,36 +711,36 @@ class Dashboard(ttk.Frame):
         self.apply_button = ttk.Button(self.custom_dates, text="Apply", state="disabled", command=self.apply_custom_range)
         self.custom_dates.add(self.apply_button)
 
-        actions = WrappingFrame(self, style="Dashboard.TFrame", gap=8)
+        actions = WrappingFrame(self, style="Approved.TFrame", gap=8)
         actions.pack(fill="x", pady=6)
-        self.sync_button = ttk.Button(actions, text="Synchronise", command=open_sync, style="DashboardPrimary.TButton")
-        self.manual_entry_button = ttk.Button(actions, text="Manual Entry", command=open_manual_entry, style="Dashboard.TButton")
-        self.statistics_button = ttk.Button(actions, text="Measurement Statistics", command=open_statistics, style="Dashboard.TButton")
-        self.import_csv_button = ttk.Button(actions, text="Import CSV", command=open_csv_import, style="Dashboard.TButton")
-        self.refresh_button = ttk.Button(actions, text="Refresh", command=self.refresh, style="Dashboard.TButton")
-        self.report_button = ttk.Button(actions, text="Generate Full GP Report", command=open_report, style="Dashboard.TButton")
+        self.sync_button = ttk.Button(actions, text="Synchronise", command=open_sync, style="ApprovedPrimary.TButton")
+        self.manual_entry_button = ttk.Button(actions, text="Manual Entry", command=open_manual_entry, style="ApprovedAction.TButton")
+        self.statistics_button = ttk.Button(actions, text="Measurement Statistics", command=open_statistics, style="ApprovedAction.TButton")
+        self.import_csv_button = ttk.Button(actions, text="Import CSV", command=open_csv_import, style="ApprovedAction.TButton")
+        self.refresh_button = ttk.Button(actions, text="Refresh", command=self.refresh, style="ApprovedAction.TButton")
+        self.report_button = ttk.Button(actions, text="Generate Full GP Report", command=open_report, style="ApprovedAction.TButton")
         self.assessment_button = ttk.Button(actions, text="Home Monitoring Assessment", command=open_assessment,
-                                            style="Dashboard.TButton")
+                                            style="ApprovedAction.TButton")
         self.monitoring_protocol_button = ttk.Button(
-            actions, text="Prompted BP Assistant", command=open_monitoring_protocol, style="Dashboard.TButton",
+            actions, text="Prompted BP Assistant", command=open_monitoring_protocol, style="ApprovedAction.TButton",
         )
         for button in (self.sync_button, self.manual_entry_button, self.statistics_button, self.import_csv_button,
                        self.refresh_button, self.report_button, self.assessment_button, self.monitoring_protocol_button):
             actions.add(button)
 
-        summary = ttk.Frame(self, padding=(8, 5), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        summary = ttk.Frame(self, padding=(8, 5), style="ApprovedCard.TFrame")
         summary.pack(fill="x", pady=(0, 6))
-        summary_row = WrappingFrame(summary, style="DashboardCard.TFrame")
+        summary_row = WrappingFrame(summary, style="ApprovedContent.TFrame")
         summary_row.pack(fill="x")
-        summary_row.add(ttk.Label(summary_row, text="SUMMARY", style="DashboardMuted.TLabel"))
-        summary_row.add(ttk.Label(summary_row, textvariable=self.summary_text, style="DashboardCard.TLabel"))
-        summary_row.add(ttk.Label(summary_row, textvariable=self.target_status, style="DashboardMuted.TLabel"))
+        summary_row.add(ttk.Label(summary_row, text="SUMMARY", style="ApprovedCard.TLabel"))
+        summary_row.add(ttk.Label(summary_row, textvariable=self.summary_text, style="ApprovedCard.TLabel"))
+        summary_row.add(ttk.Label(summary_row, textvariable=self.target_status, style="ApprovedCard.TLabel"))
         for variable in (self.summary_text, self.target_status):
             variable.trace_add("write", lambda *_args: summary_row.schedule_layout())
 
-        chart_card = ttk.Frame(self, padding=2, style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        chart_card = ttk.Frame(self, padding=8, style="ApprovedCard.TFrame")
         chart_card.pack(fill="both", expand=True)
-        self.chart = tk.Canvas(chart_card, background="white", highlightthickness=0)
+        self.chart = tk.Canvas(chart_card, background=APPROVED_SURFACE, highlightthickness=0)
         self.chart._preserve_appearance = True
         self.chart.pack(fill="both", expand=True)
         self.chart.bind("<Configure>", self.redraw)
@@ -879,15 +885,15 @@ class Dashboard(ttk.Frame):
                 if session_period is not None else "No readings in this range"
             )
             data = daily_average_data(self.chart_data) if self.show_daily_averages.get() else self.chart_data
-            palette = DASHBOARD_NORMAL_PALETTE if self.palette_name == "Normal Vision" else CHART_PALETTES[self.palette_name]
+            palette = APPROVED_DASHBOARD_PALETTE if self.palette_name == "Normal Vision" else CHART_PALETTES[self.palette_name]
             self.point_details = draw_dashboard_chart(
                 self.chart, self.chart.winfo_width(), self.chart.winfo_height(), data, palette,
-                self.palette_name in ("Protanopia", "Deuteranopia", "Tritanopia"), dyslexia,
+                self.palette_name in ("Normal Vision", "Protanopia", "Deuteranopia", "Tritanopia"), dyslexia,
                 self.targets if self.show_target_lines.get() else None,
-                empty_message,
+                empty_message, approved_style=True,
             )
         else:
-            self.chart.configure(background=DYSLEXIA_BACKGROUND if dyslexia else "white")
+            self.chart.configure(background=DYSLEXIA_BACKGROUND if dyslexia else APPROVED_SURFACE)
 
     def show_point_details(self, event):
         self.hide_point_details()

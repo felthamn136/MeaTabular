@@ -1287,7 +1287,7 @@ class ReadingTests(unittest.TestCase):
             self.assertIn("entire date range", dashboard.target_status.get())
 
             palettes = {
-                "Normal Vision": ("#0053c6", "#df2525"),
+                "Normal Vision": ("#f51c16", "#0065e8"),
                 "Protanopia": ("#D55E00", "#0072B2"),
                 "Deuteranopia": ("#EE6677", "#4477AA"),
                 "Tritanopia": ("#D95F02", "#7570B3"),
@@ -1489,7 +1489,7 @@ class ReadingTests(unittest.TestCase):
                 "Deuteranopia": ("#EE6677", "#4477AA", "#228833"),
                 "Tritanopia": ("#D95F02", "#7570B3", "#1B9E77"),
                 "Dyslexia": ("#db6a00", "#0072b2", "#009b73"),
-                "Normal Vision": ("#0053c6", "#df2525", "#6a2aca"),
+                "Normal Vision": ("#f51c16", "#0065e8", "#009b20"),
             }
             self.assertEqual(
                 tuple(app.settings.accessibility.cget("values")),
@@ -1515,7 +1515,7 @@ class ReadingTests(unittest.TestCase):
                     self.assertTrue(all(chart.itemcget(item, "fill").lower() == color.lower() for item in symbols))
                 diastolic = chart.find_withtag("diastolic-series")
                 markers = list(diastolic)
-                if name in ("Normal Vision", "Dyslexia"):
+                if name == "Dyslexia":
                     self.assertTrue(all(chart.type(item) == "oval" for item in markers))
                 else:
                     self.assertTrue(all(chart.type(item) == "rectangle" for item in markers))
@@ -1597,13 +1597,13 @@ class ReadingTests(unittest.TestCase):
             self.assertEqual(chart.cget("background").lower(), "#faf8f5")
             self.set_chart_accessibility(app, "Protanopia")
             root.update()
-            self.assertEqual(chart.cget("background"), "white")
+            self.assertEqual(chart.cget("background"), "#e9eef8")
             self.assertTrue(all(
                 chart.itemcget(item, "fill").lower() == "#dce4ec" for item in chart.find_withtag("chart-grid")
             ))
             self.set_chart_accessibility(app, "Normal Vision")
             root.update()
-            self.assertEqual(chart.cget("background"), "white")
+            self.assertEqual(chart.cget("background"), "#e9eef8")
 
     def test_history_displays_saved_readings_and_selected_flags(self):
         with tempfile.TemporaryDirectory() as folder:

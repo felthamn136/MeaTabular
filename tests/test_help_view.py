@@ -64,7 +64,6 @@ class HelpViewTests(unittest.TestCase):
         help_view.search()
         self.assertIn("No matching page", help_view.status.get())
         self.assertEqual(help_view.page_number, last_page)
-        app.settings.dark_mode_button.invoke()
         self.assertIsNotNone(help_view.display_image)
 
     def test_help_remains_open_while_using_app_and_reuses_window(self):
@@ -184,21 +183,14 @@ class HelpViewTests(unittest.TestCase):
         view.reload_button.invoke()
         self.assertEqual(view.page_number, 1)
 
-    def test_icon_colors_follow_appearance_changes(self):
+    def test_icons_remain_available_in_light_theme(self):
         app = ReadingDisplay(self.root, self.path, self.path, self.path / "readings.sqlite3")
         app.help_button.invoke()
         self.root.update()
         view = app.help_window.view
         light = ImageTk.getimage(view.icons["previous"][0]).getpixel((6, 10))
-        app.settings.dark_mode_button.invoke()
-        self.root.update()
-        dark = ImageTk.getimage(view.icons["previous"][0]).getpixel((6, 10))
-        self.assertNotEqual(light, dark)
         self.assertEqual(view.previous_button.cget("text"), "Previous page")
-        app.settings.dark_mode_button.invoke()
-        self.root.update()
-        restored = ImageTk.getimage(view.icons["previous"][0]).getpixel((6, 10))
-        self.assertEqual(light, restored)
+        self.assertNotEqual(light, (0, 0, 0, 0))
 
     def test_closing_help_cancels_pending_layout_work(self):
         window = tk.Toplevel(self.root)
@@ -467,6 +459,8 @@ class HelpViewTests(unittest.TestCase):
         self.assertNotIn("device settings", " ".join(pages).casefold())
         self.assertIn("question-mark help button", " ".join(pages[10].casefold().split()))
         self.assertIn("about: view the application version", " ".join(pages[10].casefold().split()))
+        self.assertIn("alternating row colours make the history, sessions and medication register tables",
+                      " ".join(pages[10].casefold().split()))
         self.assertIn("main window requires at least 1024 by 680 pixels", " ".join(pages[10].casefold().split()))
         self.assertIn("print preview",
                       " ".join(pages[12].casefold().split()))
@@ -491,6 +485,9 @@ class HelpViewTests(unittest.TestCase):
         )
         self.assertIn("last seven calendar days", dashboard)
         self.assertIn("one combined blood pressure and pulse chart", dashboard)
+        self.assertIn("red for systolic, blue for diastolic and green for pulse", dashboard)
+        self.assertNotIn("dark mode", " ".join(pages).casefold())
+        self.assertNotIn("light and dark application appearance", " ".join(pages).casefold())
         self.assertIn("does not offer an all readings preset", dashboard)
         self.assertIn("dotted connector showing their true position", dashboard)
         self.assertNotIn("smoothed trend line", dashboard)

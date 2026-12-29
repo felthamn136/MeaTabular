@@ -21,8 +21,8 @@ from PIL import Image, ImageDraw, ImageTk
 
 from .dashboard import CHART_PALETTES, DEFAULT_LINE_STYLE, Dashboard, WrappingFrame
 from .appearance import (
-    DARK_TEXT, Appearance, apply_current_appearance, center_window, load_chart_accessibility,
-    load_dark_mode, save_chart_accessibility, save_dark_mode,
+    APPROVED_BACKGROUND, APPROVED_BLUE, Appearance, alternating_row_tags, center_window,
+    configure_alternating_rows, load_chart_accessibility, save_chart_accessibility,
 )
 from .automatic_sessions_view import AutomaticSessionEditor
 from .csv_import_view import CSVImportDialog
@@ -143,6 +143,11 @@ def create_navigation_icon(root, name, color):
         draw.arc(coords((5.5, 4, 12.5, 11)), start=190, end=45, fill=color, width=round(1.5 * scale))
         line((11.5, 9, 9, 11, 9, 12), width=1.5)
         draw.ellipse(coords((8.2, 13.5, 9.8, 15.1)), fill=color)
+    elif name == "synchronise":
+        draw.arc(coords((3, 3, 15, 15)), 30, 200, fill=color, width=scale)
+        draw.arc(coords((3, 3, 15, 15)), 210, 380, fill=color, width=scale)
+        draw.polygon([coords(point) for point in ((3, 8), (3, 4), (6, 6))], fill=color)
+        draw.polygon([coords(point) for point in ((15, 10), (15, 14), (12, 12))], fill=color)
     elif name == "about":
         draw.ellipse(coords((1, 1, 17, 17)), outline=color, width=scale)
         draw.ellipse(coords((8, 4, 10, 6)), fill=color)
@@ -363,19 +368,9 @@ class ReadingDisplay:
             size=heading_size + 1 if heading_size > 0 else heading_size - 2, weight="bold"
         )
         ttk.Style(root).configure("TLabelframe.Label", font=self.section_heading_font)
-        self.appearance_path = database.parent / "appearance.json"
         self.chart_accessibility_path = database.parent / "chart_accessibility.json"
         self.appearance = Appearance(root, self.section_heading_font)
         root._appearance_controller = self.appearance
-        try:
-            dark_mode = load_dark_mode(self.appearance_path)
-        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
-            messagebox.showerror(
-                "Could not load appearance", f"Using light mode. {exc}", parent=root,
-            )
-            dark_mode = False
-        if dark_mode:
-            self.appearance.apply(True)
         try:
             chart_accessibility = load_chart_accessibility(self.chart_accessibility_path, CHART_PALETTES)
         except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
@@ -440,14 +435,12 @@ class ReadingDisplay:
         self.transfer_refresh_deferred = False
 
         self.calendar_icons = (
-            create_calendar_icon(root, "#315d8a"),
+            create_calendar_icon(root, APPROVED_BLUE),
             create_calendar_icon(root, "#999999"),
         )
         self.tab_icons = {}
-        self.help_icons = (
-            create_navigation_icon(root, "help", "#315d8a"),
-            create_navigation_icon(root, "help", DARK_TEXT),
-        )
+        self.action_icons = {}
+        self.help_icon = create_navigation_icon(root, "help", APPROVED_BLUE)
         root.bind("<Destroy>", self.release_icons, add="+")
         root.title("MeaTabularBP")
         root.minsize(1024, 680)
@@ -457,16 +450,16 @@ class ReadingDisplay:
         )
         root.protocol("WM_DELETE_WINDOW", self.close)
 
-        toolbar = ttk.Frame(root, style="Dashboard.TFrame")
+        toolbar = ttk.Frame(root, style="Approved.TFrame")
         toolbar.pack(fill="x", padx=10, pady=(8, 0))
         self.brand_title = ttk.Label(toolbar, text="Mea Tabula", style="DashboardBrand.TLabel")
         self.brand_title.pack(side="left")
         self.help_button = ttk.Button(
-            toolbar, text="Help", image=self.help_icons[self.appearance.dark], compound="image",
-            command=self.open_help, style="Dashboard.TButton",
+            toolbar, text="Help", image=self.help_icon, compound="image",
+            command=self.open_help, style="ApprovedAction.TButton",
         )
         self.help_button.pack(side="right")
-        ttk.Label(root, textvariable=self.status, padding=10).pack(side="bottom", fill="x")
+        ttk.Label(root, textvariable=self.status, padding=10, style="ApprovedStatus.TLabel").pack(side="bottom", fill="x")
         self.tabs = ttk.Notebook(root, style="App.TNotebook")
         self.tabs.pack(fill="both", expand=True, padx=10, pady=(4, 0))
         self.dashboard = Dashboard(
@@ -479,6 +472,21 @@ class ReadingDisplay:
         )
         self.dashboard.palette_name = chart_accessibility
         self.dashboard.accessibility_choice.set(chart_accessibility)
+        for button, name in (
+            (self.dashboard.sync_button, "synchronise"),
+            (self.dashboard.manual_entry_button, "history"),
+            (self.dashboard.statistics_button, "statistics"),
+            (self.dashboard.import_csv_button, "history"),
+            (self.dashboard.refresh_button, "sessions"),
+            (self.dashboard.report_button, "history"),
+            (self.dashboard.assessment_button, "dashboard"),
+            (self.dashboard.monitoring_protocol_button, "help"),
+        ):
+            color = "#ffffff" if name == "synchronise" else APPROVED_BLUE
+            icons = tuple(create_navigation_icon(root, name, shade)
+                          for shade in (color, "#707880"))
+            self.action_icons[button] = icons
+            button.configure(image=(icons[0], "disabled", icons[1]), compound="left")
         self.add_icon_tab(self.dashboard, "Dashboard", "dashboard")
         history = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
         self.add_icon_tab(history, "Measurement History", "history")
@@ -496,7 +504,7 @@ class ReadingDisplay:
         )
         self.add_icon_tab(self.medication_register, "Medication Register", "medication")
         self.settings = Settings(
-            self.tabs, self.database, self.appearance.dark, self.change_appearance, self.dashboard.brand_image,
+            self.tabs, self.database, self.dashboard.brand_image,
             accessibility_choice=self.dashboard.accessibility_choice,
             accessibility_status=self.dashboard.accessibility_status,
             change_accessibility=self.change_chart_accessibility,
@@ -504,7 +512,7 @@ class ReadingDisplay:
         self.add_icon_tab(self.settings, "Settings", "settings")
         self.device_tab = ttk.Frame(self.tabs, padding=8, style="Dashboard.TFrame")
         self.add_icon_tab(self.device_tab, "Device Setup", "device")
-        self.device_canvas = tk.Canvas(self.device_tab, highlightthickness=0, background="#f3f6fa")
+        self.device_canvas = tk.Canvas(self.device_tab, highlightthickness=0, background=APPROVED_BACKGROUND)
         device_scroll = ttk.Scrollbar(self.device_tab, orient="vertical", command=self.device_canvas.yview)
         self.device_canvas.configure(yscrollcommand=device_scroll.set)
         device_scroll.pack(side="right", fill="y")
@@ -525,7 +533,7 @@ class ReadingDisplay:
         self.active_tab = str(self.dashboard)
         self.tabs.bind("<<NotebookTabChanged>>", self.change_tab)
 
-        filters = ttk.Frame(history, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        filters = ttk.Frame(history, padding=(8, 6), style="ApprovedCard.TFrame")
         filters.pack(fill="x", pady=(0, 4))
         filter_row = WrappingFrame(filters, style="DashboardCard.TFrame")
         filter_row.pack(fill="x")
@@ -576,7 +584,7 @@ class ReadingDisplay:
         )
         self.history_custom_dates.add(self.apply_button)
 
-        notes = ttk.Frame(history, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        notes = ttk.Frame(history, padding=(8, 6), style="ApprovedCard.TFrame")
         notes.pack(side="bottom", fill="x", pady=(6, 0))
         ttk.Label(notes, text="OPTIONAL MEASUREMENT NOTE", style="DashboardMuted.TLabel").pack(anchor="w")
         self.note_entry = tk.Text(notes, height=3, state="disabled")
@@ -598,7 +606,7 @@ class ReadingDisplay:
         )
         self.note_delete_button.pack(side="left")
 
-        details = ttk.Frame(history, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        details = ttk.Frame(history, padding=(8, 6), style="ApprovedCard.TFrame")
         details.pack(side="bottom", fill="x", pady=(6, 0))
         ttk.Label(details, text="SELECTED MEASUREMENT (READ-ONLY)", style="DashboardMuted.TLabel").pack(anchor="w")
         details_label = ttk.Label(details, textvariable=self.selected_details, style="DashboardCard.TLabel", justify="left")
@@ -617,7 +625,7 @@ class ReadingDisplay:
         )
         reading_actions.add(self.recently_deleted_button)
 
-        table_frame = ttk.Frame(history, padding=(8, 6), style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        table_frame = ttk.Frame(history, padding=(8, 6), style="ApprovedCard.TFrame")
         table_frame.pack(fill="both", expand=True, pady=(2, 0))
         ttk.Label(table_frame, text="MEASUREMENTS", style="DashboardMuted.TLabel").pack(anchor="w")
         display_columns = (*FIELDS[:4], "movement_status", "heartbeat_status")
@@ -625,6 +633,7 @@ class ReadingDisplay:
             table_frame, columns=(*FIELDS, "movement_status", "heartbeat_status"),
             displaycolumns=display_columns, show="headings", selectmode="browse", style="History.Treeview",
         )
+        configure_alternating_rows(self.table)
         headings = ("Date and time", "Systolic (mmHg)", "Diastolic (mmHg)", "Pulse (bpm)", "Movement", "Heartbeat")
         for field, heading, width in zip(display_columns, headings, (180, 130, 130, 105, 180, 220)):
             self.table.heading(field, text=heading)
@@ -637,8 +646,7 @@ class ReadingDisplay:
         self.table.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
 
-        controls = ttk.Frame(device_content, padding=(10, 8), style="DashboardCard.TFrame",
-                             relief="solid", borderwidth=1)
+        controls = ttk.Frame(device_content, padding=(10, 8), style="ApprovedCard.TFrame")
         controls.pack(fill="x", pady=(0, 8))
         ttk.Label(controls, text="DEVICE CONNECTION", style="DashboardMuted.TLabel").grid(
             row=0, column=0, columnspan=3, sticky="w", pady=(0, 5))
@@ -702,8 +710,7 @@ class ReadingDisplay:
         controls.bind("<Configure>", lambda event: transfer_intro.configure(
             wraplength=max(1, event.width - 22)), add="+")
         controls.columnconfigure(1, weight=1)
-        safety = ttk.Frame(device_content, padding=(10, 8), style="DashboardCard.TFrame",
-                           relief="solid", borderwidth=1)
+        safety = ttk.Frame(device_content, padding=(10, 8), style="ApprovedCard.TFrame")
         safety.pack(fill="x")
         ttk.Label(safety, text="BEFORE CONNECTING", style="DashboardMuted.TLabel").pack(anchor="w", pady=(0, 5))
         safety_guidance = ttk.Label(
@@ -719,7 +726,6 @@ class ReadingDisplay:
         self.automatic_settings = AutomaticSessionEditor(device_content, self.database)
         self.automatic_settings.pack(fill="x", pady=(8, 0))
         bind_canvas_scrolling(self.device_canvas, device_content)
-        apply_current_appearance(root)
 
         try:
             rows = load_archive(self.database)
@@ -734,19 +740,17 @@ class ReadingDisplay:
             self.dashboard.refresh()
 
     def add_icon_tab(self, frame, text, name):
-        icons = (
-            create_navigation_icon(self.root, name, "#315d8a"), create_navigation_icon(self.root, name, DARK_TEXT),
-        )
-        self.tab_icons[str(frame)] = icons
-        self.tabs.add(frame, text=text, image=icons[self.appearance.dark], compound="left")
+        icon = create_navigation_icon(self.root, name, APPROVED_BLUE)
+        self.tab_icons[str(frame)] = icon
+        self.tabs.add(frame, text=text, image=icon, compound="left")
 
     def build_about(self):
-        card = ttk.Frame(self.about, padding=20, style="DashboardCard.TFrame", relief="solid", borderwidth=1)
+        card = ttk.Frame(self.about, padding=20, style="ApprovedCard.TFrame")
         card.pack(fill="x")
         header = ttk.Frame(card, style="DashboardCard.TFrame")
         header.pack(fill="x", pady=(0, 14))
         self.about_icon = ttk.Label(
-            header, image=self.tab_icons[str(self.about)][self.appearance.dark], style="DashboardCard.TLabel",
+            header, image=self.tab_icons[str(self.about)], style="DashboardCard.TLabel",
         )
         self.about_icon.pack(side="left", anchor="n", padx=(0, 12))
         heading = ttk.Frame(header, style="DashboardCard.TFrame")
@@ -792,17 +796,12 @@ class ReadingDisplay:
 
         card.bind("<Configure>", wrap_text, add="+")
 
-    def update_navigation_icons(self, dark):
-        for tab, icons in self.tab_icons.items():
-            self.tabs.tab(tab, image=icons[dark])
-        self.help_button.configure(image=self.help_icons[dark])
-        self.about_icon.configure(image=self.tab_icons[str(self.about)][dark])
-
     def release_icons(self, event):
         if event.widget is self.root:
             del self.calendar_icons
             del self.tab_icons
-            del self.help_icons
+            del self.help_icon
+            del self.action_icons
 
     def choose_folder(self):
         folder = filedialog.askdirectory(parent=self.root, title="Select the folder containing omblepy.py")
@@ -846,8 +845,8 @@ class ReadingDisplay:
         self.clear_note_editor()
         self.table.delete(*self.table.get_children())
         self.selected_details.set("Select a measurement above to view its details.")
-        for row in display_rows:
-            self.table.insert("", "end", values=row)
+        for index, row in enumerate(display_rows):
+            self.table.insert("", "end", values=row, tags=alternating_row_tags(index))
         return len(display_rows)
 
     def change_range(self, _event):
@@ -912,19 +911,6 @@ class ReadingDisplay:
             self.monitoring_protocol_dialog.lift()
             return
         self.monitoring_protocol_dialog = MonitoringProtocolDialog(self.root, center_window)
-
-    def change_appearance(self, variable):
-        previous = self.appearance.dark
-        selected = variable.get()
-        try:
-            self.appearance.apply(selected)
-            self.update_navigation_icons(selected)
-            save_dark_mode(self.appearance_path, selected)
-        except (OSError, tk.TclError) as exc:
-            self.appearance.apply(previous)
-            self.update_navigation_icons(previous)
-            variable.set(previous)
-            messagebox.showerror("Could not save appearance", str(exc), parent=self.root)
 
     def change_chart_accessibility(self, event):
         selected = self.dashboard.accessibility_choice.get()
