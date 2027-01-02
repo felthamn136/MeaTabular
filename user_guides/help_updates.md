@@ -88,11 +88,11 @@ Charts and statistics are descriptive. The reference lines are not a diagnosis o
 
 ### 6.6 Dashboard shortcuts
 
-Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Assistant opens the guided prompting aid. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
+Synchronise transfers readings from the configured monitor. Manual Entry and Import CSV add readings without a monitor. Measurement Statistics opens the Statistics tab. Prompted BP Assistant, marked by a heart and timer icon, opens the guided prompting aid. Home Monitoring Assessment opens a temporary reviewed assessment. Generate Full GP Report lets you choose, preview and save a report.
 
 ### 6.7 Appearance and calendars
 
-The application uses a light appearance; chart accessibility is controlled separately in Settings and also applies to report charts. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file pickers use system appearance and positioning.
+The light appearance uses the logo's navy, blue and teal for buttons and icons. Chart accessibility is controlled separately in Settings and also applies to report charts. Application dialogs open centred on the main window. Calendar pickers open just below their calendar button, or above it when there is insufficient screen space. Help remains a separate window. Operating-system file and printer dialogs use system appearance and positioning.
 
 Help pages fit the window and resize with it. Select Larger page to zoom in, then use the mouse wheel to move vertically and Shift+mouse wheel to move horizontally. Focus the page to use the arrow keys or Page Up and Page Down.
 

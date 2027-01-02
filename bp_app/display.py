@@ -12,7 +12,7 @@ from collections import deque
 from datetime import date, datetime, timedelta
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, font, messagebox as help_messagebox, ttk
+from tkinter import filedialog, font, ttk
 
 from . import themed_messagebox as messagebox
 from typing import Optional, Tuple
@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageTk
 
 from .dashboard import CHART_PALETTES, DEFAULT_LINE_STYLE, Dashboard, WrappingFrame
 from .appearance import (
-    APPROVED_BACKGROUND, APPROVED_BLUE, Appearance, alternating_row_tags, center_window,
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_ICON, Appearance, alternating_row_tags, center_window,
     configure_alternating_rows, load_chart_accessibility, save_chart_accessibility,
 )
 from .automatic_sessions_view import AutomaticSessionEditor
@@ -143,6 +143,12 @@ def create_navigation_icon(root, name, color):
         draw.arc(coords((5.5, 4, 12.5, 11)), start=190, end=45, fill=color, width=round(1.5 * scale))
         line((11.5, 9, 9, 11, 9, 12), width=1.5)
         draw.ellipse(coords((8.2, 13.5, 9.8, 15.1)), fill=color)
+    elif name == "assistant":
+        line((1, 5, 1, 3, 3, 1, 5, 1, 7, 3, 9, 1, 11, 1, 13, 3, 13, 5, 11, 8, 7, 12, 3, 9, 1, 6, 1, 5),
+             width=1)
+        line((2, 6, 4, 6, 5, 4, 6, 8, 7, 6, 10, 6), width=1)
+        draw.ellipse(coords((10, 10, 17, 17)), outline=color, width=scale)
+        line((13.5, 11.5, 13.5, 13.5, 15, 14.5), width=1)
     elif name == "synchronise":
         draw.arc(coords((3, 3, 15, 15)), 30, 200, fill=color, width=scale)
         draw.arc(coords((3, 3, 15, 15)), 210, 380, fill=color, width=scale)
@@ -435,12 +441,13 @@ class ReadingDisplay:
         self.transfer_refresh_deferred = False
 
         self.calendar_icons = (
-            create_calendar_icon(root, APPROVED_BLUE),
+            create_calendar_icon(root, APPROVED_ICON),
             create_calendar_icon(root, "#999999"),
         )
         self.tab_icons = {}
+        self.tab_state_icons = {}
         self.action_icons = {}
-        self.help_icon = create_navigation_icon(root, "help", APPROVED_BLUE)
+        self.help_icon = create_navigation_icon(root, "help", APPROVED_ICON)
         root.bind("<Destroy>", self.release_icons, add="+")
         root.title("MeaTabularBP")
         root.minsize(1024, 680)
@@ -480,9 +487,9 @@ class ReadingDisplay:
             (self.dashboard.refresh_button, "sessions"),
             (self.dashboard.report_button, "history"),
             (self.dashboard.assessment_button, "dashboard"),
-            (self.dashboard.monitoring_protocol_button, "help"),
+            (self.dashboard.monitoring_protocol_button, "assistant"),
         ):
-            color = "#ffffff" if name == "synchronise" else APPROVED_BLUE
+            color = "#ffffff" if name == "synchronise" else APPROVED_ICON
             icons = tuple(create_navigation_icon(root, name, shade)
                           for shade in (color, "#707880"))
             self.action_icons[button] = icons
@@ -741,8 +748,12 @@ class ReadingDisplay:
 
     def add_icon_tab(self, frame, text, name):
         icon = create_navigation_icon(self.root, name, APPROVED_BLUE)
+        selected_icon = create_navigation_icon(self.root, name, "#ffffff")
+        disabled_icon = create_navigation_icon(self.root, name, "#707880")
         self.tab_icons[str(frame)] = icon
-        self.tabs.add(frame, text=text, image=icon, compound="left")
+        self.tab_state_icons[str(frame)] = (selected_icon, disabled_icon)
+        self.tabs.add(frame, text=text,
+                      image=(icon, "disabled", disabled_icon, "selected", selected_icon), compound="left")
 
     def build_about(self):
         card = ttk.Frame(self.about, padding=20, style="ApprovedCard.TFrame")
@@ -800,6 +811,7 @@ class ReadingDisplay:
         if event.widget is self.root:
             del self.calendar_icons
             del self.tab_icons
+            del self.tab_state_icons
             del self.help_icon
             del self.action_icons
 
@@ -1670,8 +1682,8 @@ class ReadingDisplay:
             )
             return
         if self.help_window is not None and self.help_window.winfo_exists() and self.help_window.view.printing:
-            help_messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
-                                     parent=self.root)
+            messagebox.showinfo("Printing in progress", "Please wait for the guide to be sent to the printer.",
+                                parent=self.root)
             return
         if not self.confirm_note_changes():
             return

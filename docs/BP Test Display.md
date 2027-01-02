@@ -475,7 +475,21 @@ see the [versioning convention](../README.md#versioning). If overriding
 ```powershell
 python -m PyInstaller .\MeaTabularBP.spec
 python -m PyInstaller --onefile --name MeaTabulaBackup --paths . --distpath .\dist\installer-tools --workpath .\build\installer-backup --specpath .\build .\tools\installer_backup.py
-python -c "from pathlib import Path; from bp_app.paths import verify_empty_database; verify_empty_database(Path(r'dist\MeaTabularBP\_internal\bp_app\assets\empty-readings.sqlite3'))"
+@'
+import hashlib
+import shutil
+import tempfile
+from pathlib import Path
+from bp_app.paths import verify_empty_database
+
+source = Path(r"dist\MeaTabularBP\_internal\bp_app\assets\empty-readings.sqlite3")
+with tempfile.TemporaryDirectory(prefix="mea-template-check-") as folder:
+    local = Path(folder) / source.name
+    shutil.copyfile(source, local)
+    if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(local.read_bytes()).digest():
+        raise ValueError("Database template copy does not match the build.")
+    verify_empty_database(local)
+'@ | python -
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\installer\MeaTabula.iss
 ```
 
@@ -492,7 +506,9 @@ preserves beta data, rather than resetting it. The installer excludes
 SQLite/database files, CSV files and known application data JSON files from
 the application payload, except for the explicitly included empty template.
 The build generates this template from the current schema; verify it is empty
-before compiling the installer. Build from a clean output folder and review the
+before compiling the installer. The check uses a hash-verified local copy so
+SQLite read-only URI handling also works when the project is on a network share.
+Build from a clean output folder and review the
 release contents for personal data before distributing: filename exclusions
 cannot identify data hidden under other names or inside archives.
 

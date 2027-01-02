@@ -17,15 +17,19 @@ from bp_app import display
 from bp_app.branding import set_application_icon
 from bp_app.chart_data import daily_average_data
 from bp_app.dashboard import CHART_DISPLAY_MODES, CHART_PALETTES, Dashboard, draw_dashboard_chart
+from bp_app.palette import (
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BLUE_HOVER, APPROVED_BORDER, APPROVED_HOVER,
+    APPROVED_ICON, APPROVED_SURFACE, APPROVED_TEXT,
+)
 from bp_app.storage import archive_readings
 from bp_app.targets import Targets, load_targets, save_targets
 
 
-BACKGROUND = "#dfe7f5"
-SURFACE = "#e9eef8"
-PLOT = "#e9eef8"
-TEXT = "#071850"
-BLUE = "#0065e8"
+BACKGROUND = APPROVED_BACKGROUND
+SURFACE = APPROVED_SURFACE
+PLOT = APPROVED_SURFACE
+TEXT = APPROVED_TEXT
+BLUE = APPROVED_BLUE
 PALETTE = ("#f51c16", "#0065e8", "#009b20")
 
 
@@ -103,13 +107,14 @@ def synchronise_icon(root):
 def configure_review_style(root):
     style = ttk.Style(root)
     images = {
-        "card": rounded_image(root, SURFACE, "#b9c9e6"),
-        "button": rounded_image(root, SURFACE, "#b9c9e6", size=16, radius=4),
-        "hover": rounded_image(root, "#d4e4fa", "#87ace3", size=16, radius=4),
+        "card": rounded_image(root, SURFACE, APPROVED_BORDER),
+        "button": rounded_image(root, SURFACE, APPROVED_BORDER, size=16, radius=4),
+        "hover": rounded_image(root, APPROVED_HOVER, APPROVED_BORDER, size=16, radius=4),
         "primary": rounded_image(root, BLUE, BLUE, size=16, radius=4, backdrop=BACKGROUND),
-        "primary_hover": rounded_image(root, "#0057c8", "#0057c8", size=16, radius=4, backdrop=BACKGROUND),
+        "primary_hover": rounded_image(root, APPROVED_BLUE_HOVER, APPROVED_BLUE_HOVER,
+                                       size=16, radius=4, backdrop=BACKGROUND),
         "primary_disabled": rounded_image(root, "#a9bdda", "#a9bdda", size=16, radius=4, backdrop=BACKGROUND),
-        "tab_selected": rounded_image(root, "#b8d2f6", "#b8d2f6"),
+        "tab_selected": rounded_image(root, BLUE, BLUE),
     }
     root._review_style_images = images
     style.element_create("ReviewCard.border", "image", images["card"], border=6, sticky="nsew")
@@ -141,28 +146,28 @@ def configure_review_style(root):
     style.configure(".", background=BACKGROUND, foreground=TEXT, fieldbackground=SURFACE)
     style.configure("Dashboard.TFrame", background=BACKGROUND)
     style.configure("ReviewCard.TFrame", background=SURFACE)
-    style.configure("DashboardCard.TFrame", background=SURFACE, bordercolor="#b9c9e6",
-                    lightcolor="#b9c9e6", darkcolor="#b9c9e6")
+    style.configure("DashboardCard.TFrame", background=SURFACE, bordercolor=APPROVED_BORDER,
+                    lightcolor=APPROVED_BORDER, darkcolor=APPROVED_BORDER)
     for name in ("DashboardCard.TLabel", "DashboardMuted.TLabel"):
         style.configure(name, background=SURFACE, foreground=TEXT)
     style.configure("DashboardCard.TCheckbutton", background=SURFACE, foreground=TEXT)
     style.map("DashboardCard.TCheckbutton", background=[("active", SURFACE)],
-              indicatorbackground=[("selected", BLUE)], indicatorforeground=[("selected", "white")])
+              indicatorbackground=[("selected", APPROVED_ICON)], indicatorforeground=[("selected", "white")])
     style.configure("DashboardBrand.TLabel", background=BACKGROUND, foreground=TEXT,
                     font=("TkDefaultFont", 16, "bold"))
     style.configure("Dashboard.TButton", background=SURFACE, foreground=TEXT,
-                    bordercolor="#b9c9e6", padding=(5, 1))
-    style.map("Dashboard.TButton", background=[("active", "#d4e4fa")])
+                    bordercolor=APPROVED_BORDER, padding=(5, 1))
+    style.map("Dashboard.TButton", background=[("active", APPROVED_HOVER)])
     style.configure("DashboardPrimary.TButton", background=BLUE, foreground="white",
                     bordercolor=BLUE, padding=(7, 1))
     style.map("DashboardPrimary.TButton",
-              background=[("disabled", "#a9bdda"), ("active", "#0057c8")],
+              background=[("disabled", "#a9bdda"), ("active", APPROVED_BLUE_HOVER)],
               foreground=[("disabled", "#ffffff")])
     style.configure("App.TNotebook", background=BACKGROUND, borderwidth=0,
                     bordercolor=BACKGROUND, lightcolor=BACKGROUND, darkcolor=BACKGROUND)
     style.configure("App.TNotebook.Tab", background=SURFACE, foreground=TEXT, padding=(6, 3))
-    style.map("App.TNotebook.Tab", background=[("selected", "#b8d2f6")],
-              foreground=[("selected", BLUE), ("disabled", "#7385a0")])
+    style.map("App.TNotebook.Tab", background=[("selected", BLUE)],
+              foreground=[("disabled", "#7385a0"), ("selected", "#ffffff")])
     style.configure("TCombobox", fieldbackground=SURFACE, background=SURFACE, foreground=TEXT)
     style.map("TCombobox", fieldbackground=[("readonly", SURFACE)])
     root.configure(background=BACKGROUND)
@@ -205,17 +210,11 @@ def create_review_app(root, temporary_folder):
         (app.dashboard.refresh_button, "sessions"),
         (app.dashboard.report_button, "history"),
         (app.dashboard.assessment_button, "dashboard"),
-        (app.dashboard.monitoring_protocol_button, "help"),
+        (app.dashboard.monitoring_protocol_button, "assistant"),
     ):
-        icon = display.create_navigation_icon(root, icon_name, BLUE)
+        icon = display.create_navigation_icon(root, icon_name, APPROVED_ICON)
         app.review_icons.append(icon)
         button.configure(image=icon, compound="left")
-    for tab, icon_name in zip(
-        app.tabs.tabs(), ("dashboard", "history", "sessions", "statistics", "medication", "settings", "device", "about")
-    ):
-        icon = display.create_navigation_icon(root, icon_name, BLUE)
-        app.review_icons.append(icon)
-        app.tabs.tab(tab, image=icon)
     app.dashboard.refresh()
     return app
 

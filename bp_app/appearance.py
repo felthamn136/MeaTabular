@@ -9,8 +9,8 @@ from tkinter import ttk
 from PIL import Image, ImageDraw, ImageTk
 
 from .palette import (
-    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BORDER, APPROVED_HOVER,
-    APPROVED_MUTED, APPROVED_SELECTED, APPROVED_SURFACE, APPROVED_TEXT,
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BLUE_HOVER, APPROVED_BORDER, APPROVED_HOVER,
+    APPROVED_ICON, APPROVED_MUTED, APPROVED_SELECTED, APPROVED_SURFACE, APPROVED_TEXT,
 )
 
 
@@ -129,7 +129,7 @@ class Appearance:
                   foreground=[("disabled", "#707880")])
         style.configure("TCheckbutton", background=APPROVED_BACKGROUND, foreground=APPROVED_TEXT)
         style.map("TCheckbutton", background=[("active", APPROVED_BACKGROUND)], foreground=[("disabled", "#707880")],
-                  indicatorbackground=[("disabled", "#edf1f5"), ("selected", APPROVED_BLUE)],
+                  indicatorbackground=[("disabled", "#edf1f5"), ("selected", APPROVED_ICON)],
                   indicatorforeground=[("disabled", "#707880"), ("selected", "#ffffff")])
         style.configure("TEntry", fieldbackground=APPROVED_SURFACE, foreground=APPROVED_TEXT)
         for name in ("TCombobox", "TSpinbox"):
@@ -174,7 +174,7 @@ class Appearance:
                         background=APPROVED_BLUE, foreground="#ffffff")
         style.map("DashboardPrimary.TButton",
                   background=[("disabled", "#edf1f5"),
-                              ("active", "#0057c8")],
+                              ("active", APPROVED_BLUE_HOVER)],
                   foreground=[("disabled", "#707880")])
         style.configure("DashboardBrand.TLabel", background=background, foreground=foreground,
                         font=("TkDefaultFont", 12, "bold"))
@@ -228,10 +228,9 @@ class Appearance:
         border = APPROVED_BORDER
         hover = APPROVED_HOVER
         primary = APPROVED_BLUE
-        primary_hover = "#0057c8"
+        primary_hover = APPROVED_BLUE_HOVER
         disabled = "#edf1f5"
         disabled_text = "#707880"
-        selected = APPROVED_SELECTED
 
         if not hasattr(self.root, "_approved_dashboard_images"):
             self.root._approved_dashboard_images = {}
@@ -247,7 +246,7 @@ class Appearance:
                     ("primary", primary, primary, 16, 4),
                     ("primary_hover", primary_hover, primary_hover, 16, 4),
                     ("primary_disabled", disabled, border, 16, 4),
-                    ("selected", selected, selected, 20, 6),
+                    ("selected", primary, primary, 20, 6),
                 )
             }
             images_by_theme[theme] = images
@@ -290,7 +289,7 @@ class Appearance:
         style.configure("ApprovedCard.TCheckbutton", background=surface, foreground=text)
         style.map("ApprovedCard.TCheckbutton", background=[("active", surface)],
                   foreground=[("disabled", disabled_text)],
-                  indicatorbackground=[("disabled", disabled), ("selected", primary)],
+                  indicatorbackground=[("disabled", disabled), ("selected", APPROVED_ICON)],
                   indicatorforeground=[("selected", "#ffffff")])
         style.configure("Approved.TCombobox", background=surface, fieldbackground=surface, foreground=text)
         style.map("Approved.TCombobox", fieldbackground=[("readonly", surface), ("disabled", disabled)],
@@ -307,9 +306,8 @@ class Appearance:
         style.configure("App.TNotebook", background=background, borderwidth=0,
                         bordercolor=background, lightcolor=background, darkcolor=background)
         style.configure("App.TNotebook.Tab", background=surface, foreground=text, padding=(6, 3))
-        style.map("App.TNotebook.Tab", background=[("selected", selected)],
-                  foreground=[("selected", APPROVED_BLUE),
-                              ("disabled", disabled_text)])
+        style.map("App.TNotebook.Tab", background=[("selected", primary)],
+                  foreground=[("disabled", disabled_text), ("selected", "#ffffff")])
 
     def apply_popup_tree(self, widget):
         self.apply_popup_widget(widget)

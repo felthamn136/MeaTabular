@@ -11,12 +11,12 @@ from unittest.mock import patch
 from PIL import Image, ImageChops, ImageDraw, ImageTk
 
 from bp_app.appearance import (
-    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BORDER, APPROVED_SURFACE, APPROVED_TEXT, LIGHT_THEME,
+    APPROVED_BACKGROUND, APPROVED_BLUE, APPROVED_BORDER, APPROVED_ICON, APPROVED_SURFACE, APPROVED_TEXT, LIGHT_THEME,
 )
 from bp_app.branding import set_application_icon
 from bp_app.dashboard import WrappingFrame
 from bp_app.date_picker import DatePicker
-from bp_app.display import ReadingDisplay
+from bp_app.display import ReadingDisplay, create_navigation_icon
 from bp_app.medication_view import EventDialog, MedicationDialog
 from bp_app.medications import EventInput, MedicationInput, load_medication_workspace, save_medication, save_medication_event
 from bp_app.sessions import create_session
@@ -100,7 +100,9 @@ class AppearanceTests(unittest.TestCase):
     def assert_navigation_icons(self, app):
         for tab in app.tabs.tabs():
             self.assertEqual(str(app.tabs.tab(tab, "compound")), "left")
-            self.assertEqual(tab_images(app.tabs, tab), (str(app.tab_icons[tab]),))
+            selected, disabled = app.tab_state_icons[tab]
+            self.assertEqual(tab_images(app.tabs, tab),
+                             (str(app.tab_icons[tab]), "disabled", str(disabled), "selected", str(selected)))
         self.assertEqual(app.help_button.cget("text"), "Help")
         self.assertEqual(str(app.help_button.cget("compound")), "image")
         self.assertEqual(tuple(map(str, app.help_button.tk.splitlist(app.help_button.cget("image")))),
@@ -265,6 +267,15 @@ class AppearanceTests(unittest.TestCase):
         for button, icons in self.app.action_icons.items():
             images = tuple(map(str, button.tk.splitlist(button.cget("image"))))
             self.assertEqual(images, (str(icons[0]), "disabled", str(icons[1])))
+
+    def test_assistant_action_has_its_own_icon_in_both_states(self):
+        normal, disabled = self.app.action_icons[self.app.dashboard.monitoring_protocol_button]
+        for actual, color in ((normal, APPROVED_ICON), (disabled, "#707880")):
+            expected = create_navigation_icon(self.root, "assistant", color)
+            help_icon = create_navigation_icon(self.root, "help", color)
+            actual_image = ImageTk.getimage(actual)
+            self.assertIsNone(ImageChops.difference(actual_image, ImageTk.getimage(expected)).getbbox())
+            self.assertIsNotNone(ImageChops.difference(actual_image, ImageTk.getimage(help_icon)).getbbox())
 
     def test_rounded_style_tiles_preserve_edges_and_button_size(self):
         images = self.root._approved_dashboard_images[LIGHT_THEME]
@@ -745,6 +756,21 @@ class AppearanceTests(unittest.TestCase):
                 foreground = style.lookup("DashboardPrimary.TButton", "foreground", state=state)
                 background = style.lookup("DashboardPrimary.TButton", "background", state=state)
                 self.assertGreaterEqual(contrast(foreground, background), 4.5)
+
+    def test_brand_colours_keep_navigation_and_icons_readable(self):
+        style = ttk.Style(self.root)
+        self.assertGreaterEqual(contrast(APPROVED_ICON, APPROVED_SURFACE), 4.5)
+        self.assertGreaterEqual(contrast(
+            style.lookup("App.TNotebook.Tab", "foreground", ("selected",)),
+            style.lookup("App.TNotebook.Tab", "background", ("selected",)),
+        ), 4.5)
+        selected, disabled = self.app.tab_state_icons[str(self.app.dashboard)]
+        for image, expected in ((selected, (255, 255, 255)), (disabled, (112, 120, 128))):
+            pixels = ImageTk.getimage(image).convert("RGBA")
+            self.assertTrue(any(
+                pixels.getpixel((x, y))[:3] == expected and pixels.getpixel((x, y))[3]
+                for x in range(pixels.width) for y in range(pixels.height)
+            ))
 
     def test_deletion_buttons_match_primary_actions_in_light_theme(self):
         style = ttk.Style(self.root)

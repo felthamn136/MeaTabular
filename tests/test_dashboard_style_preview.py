@@ -5,9 +5,10 @@ from pathlib import Path
 from tkinter import font, ttk
 from unittest.mock import patch
 
-from PIL import ImageColor, ImageTk
+from PIL import ImageChops, ImageColor, ImageTk
 
 from bp_app import display
+from bp_app.palette import APPROVED_ICON
 from bp_app.storage import load_archive
 from tools.dashboard_style_preview import BACKGROUND, BLUE, PALETTE, ReviewDashboard, create_review_app, seed_example_data
 
@@ -60,6 +61,11 @@ class DashboardStylePreviewTests(unittest.TestCase):
         dashboard.daily_average_checkbox.invoke()
         self.root.update()
         self.assertTrue(dashboard.chart.find_withtag("raw-point"))
+
+    def test_assistant_action_uses_its_own_icon(self):
+        expected = display.create_navigation_icon(self.root, "assistant", APPROVED_ICON)
+        actual = self.app.review_icons[-1]
+        self.assertIsNone(ImageChops.difference(ImageTk.getimage(actual), ImageTk.getimage(expected)).getbbox())
 
     def test_notebook_edge_matches_background_and_tabs_work(self):
         style = ttk.Style(self.root)

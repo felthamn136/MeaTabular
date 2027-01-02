@@ -416,7 +416,7 @@ class HelpViewTests(unittest.TestCase):
         app.open_help()
         window = app.help_window
         window.view.printing = True
-        with patch("tkinter.messagebox.showinfo") as notice:
+        with patch("bp_app.help_view.messagebox.showinfo") as notice:
             window.close()
             app.close()
         self.assertEqual(notice.call_count, 2)
@@ -504,6 +504,9 @@ class HelpViewTests(unittest.TestCase):
         self.assertIn("saved and restored when the app reopens", appearance)
         self.assertIn("generate full gp report", appearance)
         self.assertIn("prompted bp assistant", appearance)
+        self.assertIn("heart and timer icon", appearance)
+        self.assertIn("logo's navy, blue and teal", appearance)
+        self.assertIn("file and printer dialogs use system appearance", appearance)
         self.assertIn("automatically assign new bluetooth readings", sessions)
         self.assertIn("remain unassigned", sessions)
         self.assertIn("begin guided session", sessions)

@@ -30,8 +30,9 @@ limitations and interpretation.
 
 The [dashboard design review](<Dashboard Design Review.cmd>) is the approved
 visual style and layout reference for the application. It runs separately with
-temporary sample data and does not synchronise with a monitor. Its colours and
-control styling are used throughout the application.
+temporary sample data and does not synchronise with a monitor. The application
+uses the logo's navy, blue and teal for buttons and icons, including its own
+message dialogs. Windows-managed file and printer dialogs retain system styling.
 
 ## Start the app
 
@@ -91,10 +92,12 @@ incompatible changes; describe those clearly in the release notes.
 Pre-releases use a suffix such as `0.2.0-beta.1`; increment the final number
 for subsequent betas of the same version. The existing `v0.1.0-beta` tag
 predates this numbering convention. The current development target is
-`0.2.0-beta.11`, a feature-complete beta build. It makes the Prompted BP
-Assistant fit smaller screens, adds metric icons and bundles a verified empty
-database template for new installations. Beta 10 replaced the assistant with
-the verified sequence and bundled its offline speech dependencies. Earlier betas improved startup performance and applied the approved light style
+`0.2.0-beta.12`, a feature-complete beta build. It updates button and icon
+colours to match the Mea Tabula logo, including a distinct Prompted BP Assistant
+icon. Beta 11 made the assistant fit smaller screens, added metric icons and
+bundled a verified empty database template for new installations. Beta 10
+replaced the assistant with the verified sequence and bundled its offline speech
+dependencies. Earlier betas improved startup performance and applied the approved light style
 throughout the application, added alternating row colours to the history,
 sessions and medication tables, and added optional offline
 Piper voices to the Prompted BP Assistant, bundled the public-domain

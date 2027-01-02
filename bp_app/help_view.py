@@ -7,11 +7,12 @@ import threading
 import tkinter as tk
 import zipfile
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
-from .appearance import APPROVED_BACKGROUND, APPROVED_BLUE
+from . import themed_messagebox as messagebox
+from .appearance import APPROVED_BACKGROUND, APPROVED_ICON
 from .help_print import choose_print_pages, print_pages, release_printer
 
 
@@ -210,7 +211,7 @@ class HelpView(ttk.Frame):
 
     def refresh_icons(self):
         self.icon_job = None
-        normal, disabled = APPROVED_BLUE, "#999999"
+        normal, disabled = APPROVED_ICON, "#999999"
         for name, button in self.icon_buttons.items():
             images = (help_icon(self, name, normal), help_icon(self, name, disabled))
             button.configure(image=(images[0], "disabled", images[1]))
